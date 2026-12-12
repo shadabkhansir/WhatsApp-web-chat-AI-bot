@@ -1,0 +1,466 @@
+// Web chat widget. One script tag, Shadow DOM, no dependencies.
+// <script src="https://API_ORIGIN/widget.js" data-key="WIDGET_KEY" async></script>
+// Everything the server sends is rendered with textContent: it is data, never markup.
+
+export {}; // module scope, so names here do not clash with DOM globals
+
+interface Btn { id: string; title: string }
+interface Row extends Btn { description?: string }
+interface Msg {
+  id: string;
+  author: string;
+  kind: "text" | "buttons" | "list";
+  text: string;
+  buttons?: Btn[];
+  rows?: Row[];
+  at: number | string;
+  clientMessageId?: string;
+}
+interface Pending { el: HTMLElement; body: Record<string, string>; text: string }
+
+const script = document.currentScript as HTMLScriptElement | null;
+
+const STR = {
+  en: {
+    open: "Open chat", close: "Close chat", title: "Chat with us", placeholder: "Type a message",
+    send: "Send", sending: "Sending", failed: "Not sent. Tap to retry.", typing: "Typing",
+    wa: "Continue on WhatsApp", offline: "Reconnecting…", error: "Chat is unavailable right now. Try again.",
+    retry: "Try again", choose: "Choose an option",
+  },
+  ar: {
+    open: "افتح المحادثة", close: "أغلق المحادثة", title: "تحدث معنا", placeholder: "اكتب رسالة",
+    send: "إرسال", sending: "جارٍ الإرسال", failed: "لم تُرسل. اضغط لإعادة المحاولة.", typing: "يكتب",
+    wa: "المتابعة على واتساب", offline: "جارٍ إعادة الاتصال…", error: "المحادثة غير متاحة الآن. حاول مرة أخرى.",
+    retry: "حاول مرة أخرى", choose: "اختر خيارًا",
+  },
+};
+
+const CSS = `
+:host{all:initial;position:fixed;inset-block-end:16px;inset-inline-end:16px;z-index:2147483000;
+font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif;color:#17211c;
+--a:#0b7a55;--bg:#fff;--mu:#5d6b64;--ln:#dfe5e1;--in:#eef2ef}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid #f2a200;outline-offset:2px}
+.l{width:56px;height:56px;border-radius:50%;border:0;background:var(--a);color:#fff;display:grid;place-items:center;
+box-shadow:0 4px 14px rgba(0,0,0,.25);position:relative}
+.l svg{width:26px;height:26px;fill:currentColor}
+.n{position:absolute;inset-block-start:-2px;inset-inline-end:-2px;min-width:20px;height:20px;border-radius:10px;
+background:#c62828;color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center;padding:0 5px}
+.p{position:absolute;inset-block-end:68px;inset-inline-end:0;width:min(380px,calc(100vw - 32px));
+height:min(560px,calc(100vh - 100px));height:min(560px,calc(100dvh - 100px));background:var(--bg);border-radius:14px;
+box-shadow:0 8px 32px rgba(0,0,0,.28);display:flex;flex-direction:column;overflow:hidden}
+[hidden]{display:none!important}
+.h{background:var(--a);color:#fff;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.h h2{margin:0;font-size:16px;font-weight:600}
+.x{background:none;border:0;color:#fff;font-size:22px;line-height:1;padding:4px 8px;border-radius:6px}
+.s{background:#fff4d6;color:#5c4300;font-size:13px;padding:6px 14px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+.s button{background:none;border:0;text-decoration:underline;padding:0;font-size:13px}
+.g{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain}
+.m{max-width:85%;display:flex;flex-direction:column;gap:6px;align-self:flex-start}
+.m.c{align-self:flex-end}
+.b{background:var(--in);border-radius:14px;border-end-start-radius:4px;padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.c .b{background:var(--a);color:#fff;border-radius:14px;border-end-end-radius:4px}
+.c.w .b{opacity:.6}
+.f{background:none;border:0;color:#b3261e;font-size:12px;padding:0;text-align:start;text-decoration:underline}
+.o{display:flex;flex-direction:column;gap:6px}
+.o button{background:var(--bg);border:1px solid var(--a);color:var(--a);border-radius:10px;padding:8px 12px;text-align:start;font-weight:600}
+.o button small{display:block;font-weight:400;color:var(--mu)}
+.o button:disabled{opacity:.5;cursor:default}
+.t{align-self:flex-start;background:var(--in);border-radius:14px;padding:10px 12px;display:flex;gap:4px}
+.t i{width:6px;height:6px;border-radius:50%;background:var(--mu);animation:k 1.2s infinite}
+.t i:nth-child(2){animation-delay:.2s}.t i:nth-child(3){animation-delay:.4s}
+@keyframes k{0%,60%,100%{opacity:.3}30%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.t i{animation:none}}
+.wa{display:block;margin:0 12px 8px;padding:9px 12px;border-radius:10px;background:#e7f6ee;color:#075e45;font-weight:600;text-align:center;text-decoration:none}
+.e{display:flex;gap:8px;padding:10px;border-top:1px solid var(--ln);align-items:flex-end}
+.e textarea{flex:1;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:8px 10px;resize:none;max-height:96px;min-height:40px}
+.e button{background:var(--a);color:#fff;border:0;border-radius:10px;padding:0 14px;height:40px;font-weight:600}
+.e button:disabled{opacity:.5}
+.v{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (max-width:480px){.p{position:fixed;inset:0;width:auto;height:auto;border-radius:0}}
+@media (prefers-color-scheme:dark){:host{color:#e8eeea;--bg:#17201c;--mu:#a3b0a9;--ln:#33413a;--in:#26332d;--a:#12936a}
+.o button{color:#7fe0bb;border-color:#7fe0bb}.wa{background:#143a2c;color:#aeeed3}.s{background:#4a3a0c;color:#ffe9a8}}
+`;
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function uuid(): string {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function init(): void {
+  const key = script?.dataset.key;
+  if (!script || !key) { console.warn("[chat-widget] missing data-key"); return; }
+  // API origin comes from the script URL; data-api overrides it for local demos.
+  const origin = script.dataset.api || new URL(script.src, location.href).origin;
+  const wsOrigin = origin.replace(/^http/, "ws");
+  const storeKey = "wcw:" + key;
+  const docEl = document.documentElement;
+  const lang = (script.dataset.lang || docEl.lang || navigator.language || "en").toLowerCase();
+  const rtl = docEl.dir === "rtl" || document.body?.dir === "rtl" || getComputedStyle(docEl).direction === "rtl";
+  const t = lang.startsWith("ar") ? STR.ar : STR.en;
+
+  let token: string | null = null;
+  try { token = localStorage.getItem(storeKey); } catch { /* storage blocked: session lasts for this page only */ }
+
+  let lastId = "";
+  let ws: WebSocket | null = null;
+  let wsFails = 0;
+  let wsTimer = 0;
+  let pollTimer = 0;
+  let typingTimer = 0;
+  let started = false;
+  let starting = false;
+  let unread = 0;
+  const seen = new Set<string>();
+  const pending = new Map<string, Pending>();
+  const mineIds = new Set<string>(); // clientMessageIds sent from this page
+  const echoes: string[] = []; // texts we already show, to skip the server's copy of them
+
+  // ---------- DOM ----------
+  const host = el("div");
+  host.dir = rtl ? "rtl" : "ltr";
+  const root = host.attachShadow({ mode: "open" });
+  root.append(el("style", "", CSS));
+
+  const panel = el("section", "p");
+  panel.hidden = true;
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", script.dataset.title || t.title);
+  const head = el("header", "h");
+  head.append(el("h2", "", script.dataset.title || t.title));
+  const closeBtn = el("button", "x", "×");
+  closeBtn.type = "button";
+  closeBtn.setAttribute("aria-label", t.close);
+  head.append(closeBtn);
+
+  const status = el("div", "s");
+  status.hidden = true;
+  status.setAttribute("role", "status");
+  const statusText = el("span");
+  const statusBtn = el("button", "", t.retry);
+  statusBtn.type = "button";
+  status.append(statusText, statusBtn);
+
+  const log = el("div", "g");
+  log.setAttribute("role", "log");
+  log.setAttribute("aria-live", "polite");
+  log.tabIndex = 0;
+
+  const typing = el("div", "t");
+  typing.hidden = true;
+  typing.append(el("i"), el("i"), el("i"), el("span", "v", t.typing));
+
+  const wa = el("a", "wa", t.wa);
+  wa.hidden = true;
+  wa.target = "_blank";
+  wa.rel = "noopener noreferrer";
+
+  const form = el("form", "e");
+  const input = el("textarea");
+  input.rows = 1;
+  input.dir = "auto";
+  input.placeholder = t.placeholder;
+  input.setAttribute("aria-label", t.placeholder);
+  input.maxLength = 2000;
+  const sendBtn = el("button", "", t.send);
+  sendBtn.type = "submit";
+  form.append(input, sendBtn);
+  panel.append(head, status, log, wa, form);
+
+  const launcher = el("button", "l");
+  launcher.type = "button";
+  launcher.setAttribute("aria-label", t.open);
+  launcher.setAttribute("aria-expanded", "false");
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", "M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z");
+  svg.append(path);
+  const badge = el("span", "n");
+  badge.hidden = true;
+  launcher.append(svg, badge);
+  root.append(panel, launcher);
+  document.body.append(host);
+
+  // ---------- rendering ----------
+  function scroll(): void { log.scrollTop = log.scrollHeight; }
+
+  function setStatus(text: string | null, withRetry = false): void {
+    status.hidden = text == null;
+    statusText.textContent = text || "";
+    statusBtn.hidden = !withRetry;
+  }
+
+  function showTyping(on: boolean): void {
+    clearTimeout(typingTimer);
+    typing.hidden = !on;
+    if (on) {
+      log.append(typing);
+      typingTimer = window.setTimeout(() => showTyping(false), 30000);
+      scroll();
+    }
+  }
+
+  function lockOptions(): void {
+    log.querySelectorAll<HTMLButtonElement>(".o button").forEach((b) => { b.disabled = true; });
+  }
+
+  function bubble(m: Msg, mine: boolean): HTMLElement {
+    const wrap = el("div", mine ? "m c" : "m");
+    if (m.text) {
+      const p = el("p", "b", m.text);
+      p.dir = "auto"; // right-to-left text aligns itself whatever the page direction is
+      wrap.append(p);
+    }
+    const options: Row[] = m.kind === "buttons" ? m.buttons || [] : m.kind === "list" ? m.rows || [] : [];
+    if (options.length) {
+      const group = el("div", "o");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", t.choose);
+      for (const o of options) {
+        const b = el("button");
+        b.type = "button";
+        b.dir = "auto";
+        b.append(o.title);
+        if (o.description) b.append(el("small", "", o.description));
+        b.onclick = () => { lockOptions(); send(o.title, o.id); };
+        group.append(b);
+      }
+      wrap.append(group);
+    }
+    lockOptions(); // only the newest message keeps live buttons
+    log.append(wrap);
+    if (!typing.hidden) log.append(typing);
+    scroll();
+    return wrap;
+  }
+
+  function onMessage(m: Msg, live: boolean): void {
+    if (!m || !m.id || seen.has(m.id)) return;
+    seen.add(m.id);
+    lastId = m.id;
+    const mine = m.author === "customer";
+    if (mine) {
+      if (m.clientMessageId && mineIds.has(m.clientMessageId)) return;
+      const i = echoes.indexOf(m.text);
+      if (i >= 0) { echoes.splice(i, 1); return; }
+    } else {
+      showTyping(false);
+    }
+    bubble(m, mine);
+    if (live && !mine && panel.hidden) {
+      unread++;
+      badge.textContent = String(unread);
+      badge.hidden = false;
+    }
+  }
+
+  function onEvent(data: unknown, live = true): void {
+    const d = data as { type?: string; message?: Msg; url?: string };
+    if (!d || typeof d !== "object") return;
+    if (d.type === "message" && d.message) onMessage(d.message, live);
+    else if (d.type === "typing") showTyping(true);
+    else if (d.type === "wa_link" && typeof d.url === "string" && /^https:\/\/(wa\.me|api\.whatsapp\.com)\//.test(d.url)) {
+      wa.href = d.url; // only WhatsApp links are accepted, so a bad payload cannot plant another URL
+      wa.hidden = false;
+    }
+  }
+
+  // ---------- transport ----------
+  async function call(path: string, body?: unknown): Promise<Response> {
+    return fetch(origin + path, body === undefined ? {} : {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  function dropToken(): void {
+    token = null;
+    try { localStorage.removeItem(storeKey); } catch { /* ignore */ }
+  }
+
+  async function ensureSession(): Promise<string> {
+    if (token) return token;
+    // TODO: Cloudflare Turnstile. Render the challenge here and send turnstileToken once the site key is issued.
+    const r = await call("/widget/session", { widgetKey: key });
+    if (!r.ok) throw new Error("session " + r.status);
+    const j = (await r.json()) as { visitorToken: string };
+    token = j.visitorToken;
+    try { localStorage.setItem(storeKey, token); } catch { /* ignore */ }
+    return token;
+  }
+
+  async function fetchMessages(): Promise<void> {
+    const tk = await ensureSession();
+    const r = await call(`/widget/messages?token=${encodeURIComponent(tk)}${lastId ? "&after=" + encodeURIComponent(lastId) : ""}`);
+    if (r.status === 401 || r.status === 403) { dropToken(); throw new Error("expired"); }
+    if (!r.ok) throw new Error("messages " + r.status);
+    const j = (await r.json()) as { messages?: Msg[]; waLink?: string };
+    const first = !lastId;
+    for (const m of j.messages || []) onMessage(m, !first);
+  }
+
+  function startPolling(): void {
+    if (pollTimer) return;
+    pollTimer = window.setInterval(() => {
+      if (document.hidden) return;
+      fetchMessages().then(() => setStatus(null), () => setStatus(t.offline));
+    }, 3000);
+  }
+
+  function stopPolling(): void { clearInterval(pollTimer); pollTimer = 0; }
+
+  function connect(): void {
+    if (!token || ws) return;
+    let opened = false;
+    let sock: WebSocket;
+    try { sock = new WebSocket(`${wsOrigin}/widget/ws?token=${encodeURIComponent(token)}`); }
+    catch { wsFailed(); return; }
+    ws = sock;
+    sock.onopen = () => {
+      opened = true;
+      wsFails = 0;
+      stopPolling();
+      setStatus(null);
+      fetchMessages().catch(() => { /* catch up on anything missed while disconnected */ });
+    };
+    sock.onmessage = (ev) => {
+      try { onEvent(JSON.parse(String(ev.data))); } catch { /* ignore malformed frames */ }
+    };
+    sock.onclose = () => {
+      if (ws === sock) ws = null;
+      if (!opened) wsFails++;
+      wsFailed();
+    };
+  }
+
+  function wsFailed(): void {
+    // Back off 1 s, 2 s, 4 s … up to 30 s. After three failures in a row, poll as well.
+    if (wsFails >= 3) startPolling();
+    clearTimeout(wsTimer);
+    const delay = Math.min(30000, 1000 * 2 ** Math.min(wsFails, 5)) + Math.random() * 500;
+    wsTimer = window.setTimeout(connect, wsFails >= 3 ? 30000 : delay);
+  }
+
+  async function start(): Promise<void> {
+    if (started || starting) return;
+    starting = true;
+    setStatus(null);
+    try {
+      try { await fetchMessages(); }
+      catch (e) {
+        if ((e as Error).message !== "expired") throw e;
+        await fetchMessages(); // stored token was rejected: one fresh session
+      }
+      started = true;
+      connect();
+    } catch {
+      setStatus(t.error, true);
+    } finally {
+      starting = false;
+    }
+  }
+
+  // ---------- sending ----------
+  function send(text: string, payloadId?: string): void {
+    const cid = uuid();
+    const wrap = bubble({ id: cid, author: "customer", kind: "text", text, at: Date.now() }, true);
+    wrap.classList.add("w");
+    wrap.append(el("span", "v", t.sending));
+    const body: Record<string, string> = { clientMessageId: cid };
+    if (payloadId) body.payloadId = payloadId; else body.text = text;
+    pending.set(cid, { el: wrap, body, text });
+    mineIds.add(cid);
+    void post(cid, 0);
+  }
+
+  async function post(cid: string, attempt: number): Promise<void> {
+    const p = pending.get(cid);
+    if (!p) return;
+    try {
+      const tk = await ensureSession();
+      const r = await call("/widget/message", { visitorToken: tk, ...p.body });
+      if (r.status === 401 || r.status === 403) dropToken();
+      if (!r.ok) throw new Error(String(r.status));
+      // Sent. The same clientMessageId on a retry is deduplicated by the server.
+      p.el.classList.remove("w");
+      p.el.querySelector(".v")?.remove();
+      pending.delete(cid);
+      echoes.push(p.text);
+      if (echoes.length > 20) echoes.shift();
+      showTyping(true);
+      if (!started) void start();
+    } catch {
+      if (attempt < 3) {
+        window.setTimeout(() => void post(cid, attempt + 1), 1000 * 2 ** attempt);
+        return;
+      }
+      p.el.querySelector(".v")?.remove();
+      if (!p.el.querySelector(".f")) {
+        const retry = el("button", "f", t.failed);
+        retry.type = "button";
+        retry.onclick = () => {
+          retry.remove();
+          p.el.append(el("span", "v", t.sending));
+          void post(cid, 0);
+        };
+        p.el.append(retry);
+      }
+    }
+  }
+
+  // ---------- events ----------
+  function toggle(open: boolean): void {
+    panel.hidden = !open;
+    launcher.setAttribute("aria-expanded", String(open));
+    launcher.setAttribute("aria-label", open ? t.close : t.open);
+    if (open) {
+      unread = 0;
+      badge.hidden = true;
+      void start();
+      scroll();
+      input.focus();
+    } else {
+      launcher.focus();
+    }
+  }
+
+  launcher.onclick = () => toggle(panel.hidden);
+  closeBtn.onclick = () => toggle(false);
+  statusBtn.onclick = () => void start();
+  panel.addEventListener("keydown", (e) => { if (e.key === "Escape") toggle(false); });
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = "";
+    input.style.height = "";
+    send(text);
+  };
+  input.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+  };
+  input.oninput = () => {
+    input.style.height = "auto";
+    input.style.height = Math.min(96, input.scrollHeight) + "px";
+  };
+
+  // A returning visitor reconnects quietly so the unread badge works with the panel closed.
+  if (token) void start();
+}
+
+if (document.body) init();
+else document.addEventListener("DOMContentLoaded", init);

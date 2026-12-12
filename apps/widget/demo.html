@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat widget demo</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+  code { background: #eee; padding: 0 .25em; }
+</style>
+</head>
+<body>
+<h1>Chat widget demo</h1>
+<p>Run <code>npm run build</code>, then open this file through any static server. With no backend, this page
+fakes <code>/widget/*</code> in the browser: the socket fails, so the widget falls back to polling.
+Add <code>?rtl=1</code> to see the right-to-left layout, or <code>?api=https://your-worker</code> to use a real backend.</p>
+<p>Try typing <em>book</em>, <em>list</em> or <em>whatsapp</em>.</p>
+
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  if (q.has("rtl")) { document.documentElement.dir = "rtl"; document.documentElement.lang = "ar"; }
+  if (q.get("api")) return; // real backend
+
+  // In-page stand-in for the widget API. Demo only.
+  var msgs = [], n = 0, ar = q.has("rtl");
+  function push(m) { m.id = "m" + (++n); m.at = Date.now(); msgs.push(m); }
+  function reply(text) {
+    setTimeout(function () {
+      if (/book|حجز/i.test(text)) push({ author: "agent", kind: "buttons", text: ar ? "أي يوم يناسبك؟" : "Which day suits you?",
+        buttons: [{ id: "d1", title: ar ? "اليوم ٥ م" : "Today 5 pm" }, { id: "d2", title: ar ? "غدًا ١٠ ص" : "Tomorrow 10 am" }] });
+      else if (/list|قائمة/i.test(text)) push({ author: "agent", kind: "list", text: ar ? "خدماتنا:" : "Our services:",
+        rows: [{ id: "s1", title: ar ? "قص شعر" : "Haircut", description: "30 min · AED 60" },
+               { id: "s2", title: ar ? "صبغة" : "Colour", description: "90 min · AED 250" }] });
+      else push({ author: "agent", kind: "text", text: (ar ? "شكرًا! وصلتنا رسالتك: " : "Thanks! We got: ") + text });
+    }, 1200);
+  }
+  var realFetch = window.fetch;
+  window.fetch = function (url, init) {
+    var u = new URL(url, location.href);
+    if (u.pathname.indexOf("/widget/") !== 0) return realFetch.apply(this, arguments);
+    var body = init && init.body ? JSON.parse(init.body) : {};
+    var json = function (o, s) { return Promise.resolve(new Response(JSON.stringify(o), { status: s || 200, headers: { "content-type": "application/json" } })); };
+    if (u.pathname === "/widget/session") {
+      push({ author: "agent", kind: "text", text: ar ? "مرحبًا! كيف أساعدك اليوم؟" : "Hi! How can I help you today?" });
+      return json({ visitorToken: "demo-token" });
+    }
+    if (u.pathname === "/widget/message") {
+      var text = body.text || body.payloadId;
+      push({ author: "customer", kind: "text", text: text, clientMessageId: body.clientMessageId });
+      reply(text);
+      return Promise.resolve(new Response(null, { status: 202 }));
+    }
+    if (u.pathname === "/widget/messages") {
+      var after = u.searchParams.get("after"), i = msgs.findIndex(function (m) { return m.id === after; });
+      return json({ messages: msgs.slice(i + 1) });
+    }
+    return json({}, 404);
+  };
+  try { localStorage.removeItem("wcw:demo"); } catch (e) {}
+})();
+</script>
+<script src="dist/widget.js" data-key="demo" async></script>
+<script>
+  // For ?api=… the script tag is re-created with data-api so the widget talks to that origin.
+  (function () {
+    var api = new URLSearchParams(location.search).get("api");
+    if (!api) return;
+    var old = document.querySelector('script[data-key]');
+    var s = document.createElement("script");
+    s.src = "dist/widget.js"; s.dataset.key = old.dataset.key; s.dataset.api = api;
+    old.remove(); document.body.append(s);
+  })();
+</script>
+</body>
+</html>
