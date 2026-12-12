@@ -55,3 +55,31 @@ Each module has a `NOTES.md` with details for integrators. Read the one for the 
 ## How this was built
 
 Six parallel sessions each owned one folder and coded only against `src/shared/contracts.ts`. Keep that discipline: a module imports nothing from another module's folder, except `src/edge/worker.ts` and `src/edge/domainRoutes.ts`, which wire them together.
+
+---
+
+## Update: second wave (12 Dec 2026, same day)
+
+Eight more parallel sessions ran. State now: `npm run typecheck` clean, `npm test` 324 tests pass, `npm run test:workers` 22 tests pass in Cloudflare's local runtime (workerd) through real Durable Object stubs. Still nothing deployed, and nothing run against Meta or the live model. The first section above is partly out of date; this section wins.
+
+**Added**
+- Engine: timed jobs through `onTick` (reminders, hold expiry), plan and spend limits, web-to-WhatsApp linking by one-time code, visitor history, `configure`, `usageSnapshot`.
+- Skills: resources, split shifts, buffers; `request_phone`; lead scoring and CSV export; industry templates (salon/barber, real estate, home services, tutor/fitness, restaurant) in `src/domain/templates/`.
+- Worker: signup, team, tenant switch, billing and plans (`migrations/control/0002`), Meta connect completion, operator routes, circuit breaker, hourly usage sync, tenant deletion.
+- Front ends matched to the real API; setup wizard, staff, team, billing, Arabic UI.
+- `src/sim/` simulator, `evals/` runner with 118 cases (run live: `ANTHROPIC_API_KEY=... npx vite-node evals/run.ts --industry salon`).
+- `src/setup/` price-list import from text, URL, image or PDF with owner approval (Claude Sonnet 5.5).
+- `test/workers/`, `.github/workflows/ci.yml` (never executed yet).
+- `apps/site/` marketing site with fee calculator; `docs/legal/` drafts (need a lawyer).
+
+**Integration left undone when the session stopped (do these first)**
+1. `src/edge/worker.ts`: use the `tenantId` the deps factory now receives and call the object's `init(tenantId)` RPC, because `ctx.id.name` can be undefined (see `test/workers/README.md`).
+2. Wire `src/setup`: add `setupMigration` to the tenant migrations and merge `setupRoutes({model, fetch, ownDomains})` into `domainRoutes` (`src/setup/NOTES.md`).
+3. Template parameter mismatch: the booking pack sends `[service, date, time]`; `src/meta/onboarding.ts` registers `{{1}}` customer name, `{{2}}` service, `{{3}}` date and time. Make them agree before any real send.
+4. Routes the owner app expects but the backend lacks: `GET /api/t/templates` and `POST /api/t/templates/apply`, widget key in `/api/me` and a route to edit the widget's allowed origins (a new tenant's widget is refused until then), resources routes, services and hours in `GET /staff`, connect status details and a PIN field.
+5. Run the evals against the real model; none of the 118 cases has been tried live.
+6. Update `docs/01-architecture.md` for everything above (rule 12), including that the apps use plain TypeScript, not React.
+
+**Unverified stubs:** the Paddle billing provider, all Meta field names flagged in `src/meta/NOTES.md`, the Graph version and rate table. **Assumptions to confirm:** trial plan of 200 replies for 14 days; starter template items are created switched off; Turnstile is skipped when its secret is unset.
+
+Each module's `NOTES.md` has the full detail.
