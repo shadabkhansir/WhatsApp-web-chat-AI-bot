@@ -1,0 +1,19 @@
+{
+  "_comment": "Copy of the rate table in src/meta/pricing.ts (utility rate, USD per message, by recipient country). Keep the two in step by hand at every quarterly rate check (1 Jan, 1 Apr, 1 Jul, 1 Oct). Do not import across folders.",
+  "tableLabel": { "en": "October 2026", "ar": "أكتوبر 2026" },
+  "checkedLabel": { "en": "12 December 2026", "ar": "12 ديسمبر 2026" },
+  "freeAllowance": 1000,
+  "daysPerMonth": 30,
+  "defaultCountry": "AE",
+  "countries": [
+    { "code": "AE", "en": "United Arab Emirates", "ar": "الإمارات العربية المتحدة", "utility": 0.0157 },
+    { "code": "SA", "en": "Saudi Arabia", "ar": "المملكة العربية السعودية", "utility": 0.0107 },
+    { "code": "IN", "en": "India", "ar": "الهند", "utility": 0.0014 },
+    { "code": "GB", "en": "United Kingdom", "ar": "المملكة المتحدة", "utility": 0.0220 },
+    { "code": "DE", "en": "Germany", "ar": "ألمانيا", "utility": 0.0550 },
+    { "code": "FR", "en": "France", "ar": "فرنسا", "utility": 0.0300 },
+    { "code": "US", "en": "United States", "ar": "الولايات المتحدة", "utility": 0.0034 },
+    { "code": "BR", "en": "Brazil", "ar": "البرازيل", "utility": 0.0068 },
+    { "code": "MX", "en": "Mexico", "ar": "المكسيك", "utility": 0.0085 }
+  ]
+}

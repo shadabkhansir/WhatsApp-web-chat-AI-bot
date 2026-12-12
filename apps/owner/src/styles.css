@@ -131,3 +131,57 @@ dialog h2 { margin-block-end: 12px; }
 #toast.show { opacity: 1; }
 #toast.error { background: #b3261e; color: #fff; }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+
+/* ---- shell additions: banners, cards, hours, wizard, simulator ---- */
+input[type="time"] { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 44px; }
+input:disabled { opacity: .5; }
+.banners { display: flex; flex-direction: column; }
+.banner { margin: 0; padding: 10px 16px; background: var(--warn-bg); color: var(--warn-ink); font-size: .9rem; }
+.banner a { color: inherit; font-weight: 600; }
+.banner.danger { background: #b3261e; color: #fff; }
+main .banner { border-radius: 10px; margin-block-end: 12px; }
+@media (min-width: 800px) {
+  #app { grid-template-rows: auto auto 1fr; }
+  .top { grid-row: 1; } .banners { grid-column: 2; grid-row: 2; } main { grid-row: 3; }
+  .nav { overflow-y: auto; }
+}
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-block-end: 14px; }
+.card > .form:last-child, .card > form:last-child fieldset { margin-block-end: 0; }
+.card fieldset { border: 0; padding: 0; background: none; }
+.sections { margin-block-start: 20px; display: flex; flex-direction: column; gap: 6px; }
+.form > .btn { align-self: flex-start; }
+.field .label { font-weight: 600; }
+.hours-row { display: grid; grid-template-columns: minmax(7.5rem, 1fr) auto auto auto; gap: 8px; align-items: center; padding: 2px 0; }
+.hours-row .check { padding: 4px 0; align-items: center; }
+.policy { border-block-end: 1px solid var(--line); margin-block-end: 12px; }
+.policy label { text-transform: capitalize; }
+.problems { color: var(--danger); font-size: .875rem; padding-inline-start: 18px; margin: 0 0 8px; }
+.problems:empty { display: none; }
+.msg.failed time { color: var(--danger); font-weight: 600; }
+.result { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.result li { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.result li > span:first-child { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--accent); color: var(--accent-ink); }
+.result li.bad > span:first-child { background: var(--warn-bg); color: var(--warn-ink); }
+progress { width: 100%; height: 14px; accent-color: var(--accent); margin: 8px 0 2px; }
+progress.high { accent-color: var(--danger); }
+pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; font-size: .8rem; margin: 8px 0; }
+.sim { width: 100%; height: min(640px, 70dvh); border: 1px solid var(--line); border-radius: 12px; background: var(--card); margin-block-end: 14px; }
+.steps { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0 0 14px; }
+.steps li { flex: 1; }
+.steps a { display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: .75rem; text-align: center; padding: 4px 0; }
+.steps .num { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--line); font-weight: 700; background: var(--card); }
+.steps li.done .num { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.steps li[aria-current] a { color: var(--ink); font-weight: 600; }
+.steps li[aria-current] .num { border-color: var(--accent); }
+.wizard-body { margin-block: 12px; }
+.wizard-nav { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+.wizard-nav .toolbar { margin: 0; }
+@media (max-width: 520px) { .steps .sr-phone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.login .btn.small { margin-block-start: 10px; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+.checklist label { font-weight: 400; }
+@media (max-width: 520px) {
+  .hours-row { grid-template-columns: 1fr auto 1fr; }
+  .hours-row .check { grid-column: 1 / -1; padding-block-end: 0; }
+  .hours-row input[type="time"] { min-width: 0; width: 100%; }
+}

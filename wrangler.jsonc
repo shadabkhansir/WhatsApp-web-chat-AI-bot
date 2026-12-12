@@ -1,7 +1,14 @@
 // Edge Worker + one Durable Object class per tenant. Every id below marked PLACEHOLDER must be replaced with the
 // real resource id before the first deploy (wrangler d1 create / kv namespace create / r2 bucket create / queues create).
 // Secrets (never here): META_APP_SECRET, META_VERIFY_TOKEN, META_APP_ID, ANTHROPIC_API_KEY, SESSION_SECRET, TOKEN_KEY,
-// TURNSTILE_SECRET, RESEND_API_KEY, BILLING_WEBHOOK_SECRET -> `wrangler secret put <NAME> [--env staging]`; local: .dev.vars
+// TURNSTILE_SECRET, RESEND_API_KEY, BILLING_WEBHOOK_SECRET, OPERATOR_TOKEN, OPERATOR_EMAILS (comma-separated allow-list for /op/*),
+// BILLING_PRICE_MAP (JSON: provider price id -> plan id), BILLING_CHECKOUT_URL
+//   -> `wrangler secret put <NAME> [--env staging]`; local: .dev.vars
+// TURNSTILE_SECRET unset = Turnstile is SKIPPED (local dev only; the Worker logs a turnstile_disabled alert). Always set it on deployed envs.
+// /op/* answers 500 until both OPERATOR_TOKEN and OPERATOR_EMAILS are set. /billing/webhook answers 500 without BILLING_WEBHOOK_SECRET.
+// Crons: "7 * * * *" hourly (usage roll-up, trial expiry, dunning, limits push); "17 3 * * *" daily (expired sessions and login tokens).
+//   worker.ts DAILY_CRON must match the daily expression.
+// Migrations: migrations/control/0001_init.sql, 0002_plans_billing.sql (`wrangler d1 migrations apply`).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "wa-agent",
@@ -15,7 +22,7 @@
     "directory": "apps/owner/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/webhook/*", "/widget/*", "/billing/*"]
+    "run_worker_first": ["/api/*", "/webhook/*", "/widget/*", "/billing/*", "/op/*"]
   },
   "vars": {
     "APP_ORIGIN": "https://PLACEHOLDER-app-origin.example",
@@ -35,7 +42,7 @@
       { "queue": "wa-agent-retry", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 8, "dead_letter_queue": "wa-agent-retry-dlq" }
     ]
   },
-  "triggers": { "crons": ["17 3 * * *"] },
+  "triggers": { "crons": ["7 * * * *", "17 3 * * *"] },
 
   "env": {
     "staging": {
@@ -59,7 +66,7 @@
           { "queue": "wa-agent-retry-staging", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 8, "dead_letter_queue": "wa-agent-retry-staging-dlq" }
         ]
       },
-      "triggers": { "crons": ["17 3 * * *"] }
+      "triggers": { "crons": ["7 * * * *", "17 3 * * *"] }
     }
   }
 }

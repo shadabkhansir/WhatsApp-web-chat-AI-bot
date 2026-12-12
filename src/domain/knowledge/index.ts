@@ -41,7 +41,56 @@ export const knowledgeMigrations = [{
        weekday INTEGER PRIMARY KEY CHECK (weekday BETWEEN 0 AND 6),
        open_min INTEGER NOT NULL, close_min INTEGER NOT NULL)`,
   ],
+}, {
+  // Split shifts: several open ranges per weekday. Rebuilds `hours` with a wider key; safe to run again.
+  id: "knowledge_002",
+  sql: [
+    `CREATE TABLE IF NOT EXISTS hours_split (
+       weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+       open_min INTEGER NOT NULL, close_min INTEGER NOT NULL, PRIMARY KEY (weekday, open_min))`,
+    `INSERT OR IGNORE INTO hours_split (weekday, open_min, close_min) SELECT weekday, open_min, close_min FROM hours`,
+    `DROP TABLE hours`,
+    `ALTER TABLE hours_split RENAME TO hours`,
+  ],
 }];
+
+/* ---------- text normalisation (Arabic and Latin) ---------- */
+
+/**
+ * Folds text for matching: lower case, no diacritics (Latin accents, Arabic harakat, hamza marks), no tatweel,
+ * alef variants to bare alef, alef maqsura / Farsi ya to ya, ta marbuta to ha, Farsi kaf to kaf.
+ */
+export function normaliseText(s: string): string {
+  return s.toLowerCase().normalize("NFKD")
+    .replace(/[\p{M}\u0640]/gu, "")
+    .replace(/[\u0671\u0672\u0673\u0675]/g, "\u0627")
+    .replace(/[\u0649\u06cc\u06d2]/g, "\u064a")
+    .replace(/\u0629/g, "\u0647")
+    .replace(/\u06a9/g, "\u0643");
+}
+/** Normalised word tokens; the Arabic article "al-" is dropped from words that stay at least 3 letters long. */
+export function searchTokens(s: string): string[] {
+  return (normaliseText(s).match(/[\p{L}\p{N}]+/gu) ?? []).map((t) => (t.length >= 5 && t.startsWith("\u0627\u0644") ? t.slice(2) : t));
+}
+const indexText = (s: string): string => searchTokens(s).join(" ");
+
+/** True if a and b differ by at most `max` single-character edits. */
+function withinEdits(a: string, b: string, max: number): boolean {
+  if (Math.abs(a.length - b.length) > max) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      const v = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+      cur.push(v);
+      if (v < best) best = v;
+    }
+    if (best > max) return false;
+    prev = cur;
+  }
+  return prev[b.length]! <= max;
+}
 
 /* ---------- full-text index (optional) ---------- */
 // Created lazily, not in a migration, so a SQLite build without FTS5 still migrates. LIKE is the fallback.
@@ -50,9 +99,14 @@ function hasFts(db: Db): boolean {
   let ok = ftsState.get(db);
   if (ok === undefined) {
     try {
-      db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(id UNINDEXED, name, description)");
-      const n = db.exec<{ n: number }>("SELECT count(*) AS n FROM items_fts")[0]?.n ?? 0;
-      if (n === 0) db.exec("INSERT INTO items_fts (id, name, description) SELECT id, name, description FROM items");
+      // items_search holds normalised text (see normaliseText), so Arabic spelling variants and accents match.
+      db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS items_search USING fts5(id UNINDEXED, name, description)");
+      const n = db.exec<{ n: number }>("SELECT count(*) AS n FROM items_search")[0]?.n ?? 0;
+      if (n === 0) {
+        for (const r of db.exec<{ id: string; name: string; description: string }>("SELECT id, name, description FROM items")) {
+          db.exec("INSERT INTO items_search (id, name, description) VALUES (?, ?, ?)", r.id, indexText(r.name), indexText(r.description ?? ""));
+        }
+      }
       ok = true;
     } catch { ok = false; }
     ftsState.set(db, ok);
@@ -61,8 +115,9 @@ function hasFts(db: Db): boolean {
 }
 function syncFts(db: Db, id: string): void {
   if (!hasFts(db)) return;
-  db.exec("DELETE FROM items_fts WHERE id = ?", id);
-  db.exec("INSERT INTO items_fts (id, name, description) SELECT id, name, description FROM items WHERE id = ?", id);
+  db.exec("DELETE FROM items_search WHERE id = ?", id);
+  const r = db.exec<{ name: string; description: string }>("SELECT name, description FROM items WHERE id = ?", id)[0];
+  if (r) db.exec("INSERT INTO items_search (id, name, description) VALUES (?, ?, ?)", id, indexText(r.name), indexText(r.description ?? ""));
 }
 
 /* ---------- CRUD (staff API) ---------- */
@@ -102,7 +157,7 @@ export function listItems(db: Db, opts: { kind?: ItemKind; activeOnly?: boolean 
 export function deleteItem(db: Db, id: string): void {
   db.transaction(() => {
     db.exec("DELETE FROM items WHERE id = ?", id);
-    if (hasFts(db)) db.exec("DELETE FROM items_fts WHERE id = ?", id);
+    if (hasFts(db)) db.exec("DELETE FROM items_search WHERE id = ?", id);
   });
 }
 
@@ -113,25 +168,37 @@ export function setPolicy(db: Db, key: string, text: string): void {
   if (!text.trim()) { db.exec("DELETE FROM policies WHERE key = ?", k); return; }
   db.exec("INSERT INTO policies (key, text) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET text = excluded.text", k, text.trim());
 }
+/** All policies, including blank placeholders an industry template created for the owner to fill in. */
 export function listPolicies(db: Db): { key: string; text: string }[] {
   return db.exec<{ key: string; text: string }>("SELECT key, text FROM policies ORDER BY key");
 }
+/** Policies the agent may quote: blank placeholders are left out. */
+const writtenPolicies = (db: Db) => listPolicies(db).filter((p) => p.text.trim() !== "");
 
-/** Replaces the whole week. A weekday with no row is closed. TODO: split shifts (one range per day for now). */
-export function setHours(db: Db, rows: HoursRow[]): void {
+/** Throws unless every row is a valid range and ranges on the same weekday do not overlap. Shared with staff hours. */
+export function validateHours(rows: HoursRow[]): void {
   for (const r of rows) {
     if (!Number.isInteger(r.weekday) || r.weekday < 0 || r.weekday > 6) throw new Error("weekday must be 0-6");
     if (!Number.isInteger(r.openMin) || !Number.isInteger(r.closeMin) || r.openMin < 0 || r.closeMin > 1440 || r.openMin >= r.closeMin) {
       throw new Error("open_min must be before close_min, within 0-1440");
     }
   }
+  const sorted = [...rows].sort((a, b) => a.weekday - b.weekday || a.openMin - b.openMin);
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i]!.weekday === sorted[i - 1]!.weekday && sorted[i]!.openMin < sorted[i - 1]!.closeMin) throw new Error("hours on the same weekday must not overlap");
+  }
+}
+
+/** Replaces the whole week. A weekday with no row is closed; several rows on one weekday are a split shift. */
+export function setHours(db: Db, rows: HoursRow[]): void {
+  validateHours(rows);
   db.transaction(() => {
     db.exec("DELETE FROM hours");
     for (const r of rows) db.exec("INSERT OR REPLACE INTO hours (weekday, open_min, close_min) VALUES (?, ?, ?)", r.weekday, r.openMin, r.closeMin);
   });
 }
 export function getHours(db: Db): HoursRow[] {
-  return db.exec<{ weekday: number; open_min: number; close_min: number }>("SELECT * FROM hours ORDER BY weekday")
+  return db.exec<{ weekday: number; open_min: number; close_min: number }>("SELECT * FROM hours ORDER BY weekday, open_min")
     .map((r) => ({ weekday: r.weekday, openMin: r.open_min, closeMin: r.close_min }));
 }
 
@@ -209,11 +276,12 @@ function hoursLines(db: Db): { lines: string[]; facts: string[] } {
   const rows = getHours(db);
   const facts = new Set<string>();
   const lines = DAY_NAMES.map((day, wd) => {
-    const r = rows.find((x) => x.weekday === wd);
-    if (!r) return `${day}: closed`;
-    const o = fmtMinutes(r.openMin), c = fmtMinutes(r.closeMin);
-    facts.add(o); facts.add(c); facts.add(`${o}-${c}`);
-    return `${day}: ${o}-${c}`;
+    const ranges = rows.filter((x) => x.weekday === wd).map((r) => {
+      const o = fmtMinutes(r.openMin), c = fmtMinutes(r.closeMin);
+      facts.add(o); facts.add(c); facts.add(`${o}-${c}`);
+      return `${o}-${c}`;
+    });
+    return ranges.length ? `${day}: ${ranges.join(", ")}` : `${day}: closed`;
   });
   return { lines, facts: [...facts] };
 }
@@ -222,25 +290,48 @@ function hoursLines(db: Db): { lines: string[]; facts: string[] } {
 
 export function searchItems(db: Db, query: string, limit = 8): Item[] { return searchRows(db, query, limit).map(toItem); }
 
+const FALLBACK_SCAN_MAX = 5000;
+
 function searchRows(db: Db, query: string, limit: number): ItemRow[] {
-  const tokens = (query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 8);
+  const tokens = [...new Set(searchTokens(query))].slice(0, 8);
   if (!tokens.length) return [];
   if (hasFts(db)) {
     try {
       const match = tokens.map((t) => `"${t}"*`).join(" OR ");
       const rows = db.exec<ItemRow>(
-        `SELECT i.* FROM items_fts f JOIN items i ON i.id = f.id
-         WHERE items_fts MATCH ? AND i.active = 1 ORDER BY bm25(items_fts), i.name COLLATE NOCASE, i.id LIMIT ?`, match, limit);
+        `SELECT i.* FROM items_search f JOIN items i ON i.id = f.id
+         WHERE items_search MATCH ? AND i.active = 1 ORDER BY bm25(items_search), i.name COLLATE NOCASE, i.id LIMIT ?`, match, limit);
       if (rows.length) return rows;
-    } catch { /* fall through to LIKE */ }
+    } catch { /* fall through to the scan */ }
   }
-  const esc = (t: string) => `%${t.replace(/[\\%_]/g, "\\$&")}%`;
-  const cond = tokens.map(() => "(name LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')").join(" OR ");
-  // Name matches first, then alphabetical: deterministic.
-  return db.exec<ItemRow>(
-    `SELECT * FROM items WHERE active = 1 AND (${cond})
-     ORDER BY (name LIKE ? ESCAPE '\\') DESC, name COLLATE NOCASE, id LIMIT ?`,
-    ...tokens.flatMap((t) => [esc(t), esc(t)]), esc(tokens[0]!), limit);
+  // Fallback scan on normalised text: substring matches, then small typos in a name word. Deterministic order.
+  // TODO: tenants with more than FALLBACK_SCAN_MAX active items only get the scan over the first 5000 by name.
+  const rows = db.exec<ItemRow>("SELECT * FROM items WHERE active = 1 ORDER BY name COLLATE NOCASE, id LIMIT ?", FALLBACK_SCAN_MAX);
+  const scored: { r: ItemRow; score: number }[] = [];
+  for (const r of rows) {
+    const nameWords = searchTokens(r.name);
+    const name = nameWords.join(" "), desc = indexText(r.description ?? "");
+    let score = 0;
+    for (const t of tokens) {
+      if (name.includes(t)) score += 4;
+      else if (t.length >= 4 && nameWords.some((w) => withinEdits(t, w, t.length >= 8 ? 2 : 1))) score += 2;
+      else if (desc.includes(t)) score += 1;
+    }
+    if (score > 0) scored.push({ r, score });
+  }
+  return scored.sort((x, y) => y.score - x.score).slice(0, limit).map((x) => x.r); // sort is stable: ties stay in name order
+}
+
+/** One active item by name: exact (after normalisation) first, else the search. Several rows = ambiguous. */
+function findByName(db: Db, name: string): ItemRow[] {
+  const want = indexText(name);
+  if (!want) return [];
+  const rows = searchRows(db, name, 5);
+  const exact = rows.filter((r) => indexText(r.name) === want);
+  if (exact.length) return exact;
+  const all = db.exec<ItemRow>("SELECT * FROM items WHERE active = 1 ORDER BY name COLLATE NOCASE, id LIMIT ?", FALLBACK_SCAN_MAX)
+    .filter((r) => indexText(r.name) === want);
+  return all.length ? all : rows;
 }
 
 /* ---------- pack ---------- */
@@ -256,6 +347,11 @@ export function createKnowledgePack(): SkillPack {
         input_schema: { type: "object", properties: { query: { type: "string", maxLength: 200 } }, required: ["query"], additionalProperties: false },
       },
       {
+        name: "get_item_details",
+        description: "Get the full details of one service, product or FAQ by name: price, duration and the whole description. Use when the customer asks about one specific item.",
+        input_schema: { type: "object", properties: { name: { type: "string", maxLength: 200 } }, required: ["name"], additionalProperties: false },
+      },
+      {
         name: "get_policy",
         description: "Get the business's written policy on a topic (for example cancellation, refunds, parking, payment).",
         input_schema: { type: "object", properties: { topic: { type: "string", maxLength: 100 } }, required: ["topic"], additionalProperties: false },
@@ -267,7 +363,7 @@ export function createKnowledgePack(): SkillPack {
       },
     ],
     promptFragment:
-      "State prices, durations, opening hours and policies only as returned by search_items, get_policy, get_hours or the business facts block. " +
+      "State prices, durations, opening hours and policies only as returned by search_items, get_item_details, get_policy, get_hours or the business facts block. " +
       "If something is not there, say you do not have it and offer a handover; never guess.",
     execute(toolName, input, ctx): ToolResult {
       try {
@@ -280,12 +376,26 @@ export function createKnowledgePack(): SkillPack {
           if (!rows.length) return { content: "No matching items. Do not invent one; offer to hand over if the customer needs it." };
           return { content: rows.map((r, i) => `${i + 1}. ${itemLine(r)}`).join("\n"), facts: itemFacts(rows) };
         }
+        if (toolName === "get_item_details") {
+          const bad = badInput(input, ["name"]);
+          if (bad) return bad;
+          const name = str(input, "name", 200);
+          if (!name) return fail("name must be a non-empty string of at most 200 characters.");
+          const rows = findByName(ctx.db, name);
+          if (!rows.length) return { content: "No item with that name. Do not invent one; use search_items or offer a handover." };
+          if (rows.length > 1) return { content: `More than one item matches: ${rows.map((r) => r.name).join("; ")}. Ask the customer which one, then use its exact name.` };
+          const r = rows[0]!;
+          const lines = [`${r.name} (${r.kind})`, `Price: ${priceOf(r) ?? "not set"}`];
+          if (r.kind !== "faq") lines.push(`Duration: ${durationOf(r) ?? "not set"}`);
+          lines.push(`Description: ${r.description || "none"}`);
+          return { content: lines.join("\n"), facts: [...new Set([...itemFacts([r]), ...numbersIn(r.description ?? "")])] };
+        }
         if (toolName === "get_policy") {
           const bad = badInput(input, ["topic"]);
           if (bad) return bad;
           const topic = str(input, "topic", 100);
           if (!topic) return fail("topic must be a non-empty string of at most 100 characters.");
-          const all = listPolicies(ctx.db);
+          const all = writtenPolicies(ctx.db);
           const t = topic.toLowerCase();
           const words = t.match(/[\p{L}\p{N}]{3,}/gu) ?? [];
           const hits = all.filter((p) => p.key === t);
@@ -313,7 +423,7 @@ export function createKnowledgePack(): SkillPack {
       const parts: string[] = [];
       const { lines, facts } = hoursLines(db);
       if (facts.length) parts.push("Opening hours (local time):\n" + lines.join("\n"));
-      const policies = listPolicies(db);
+      const policies = writtenPolicies(db);
       if (policies.length) parts.push("Policies:\n" + policies.map((p) => `- ${p.key}: ${p.text}`).join("\n"));
       const n = db.exec<{ n: number }>("SELECT count(*) AS n FROM items WHERE active = 1")[0]?.n ?? 0;
       if (n > 0 && n <= MAX_ITEMS_IN_CONTEXT) {

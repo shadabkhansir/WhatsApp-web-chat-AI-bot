@@ -1,0 +1,19 @@
+<section class="band {{tone}}">
+  <div class="wrap">
+    <header class="sec-head">
+      {{#kicker}}<p class="kicker">{{kicker}}</p>{{/kicker}}
+      <h2>{{heading}}</h2>
+      {{#intro}}<p>{{{intro}}}</p>{{/intro}}
+    </header>
+    <div class="table-scroll" role="region" aria-label="{{heading}}" tabindex="0">
+      <table class="compare">
+        <thead><tr><th scope="col">{{colFeature}}</th><th scope="col">{{colUs}}</th><th scope="col">{{colThem}}</th></tr></thead>
+        <tbody>
+          {{#rows}}<tr><th scope="row">{{feature}}</th><td>{{{us}}}</td><td>{{{them}}}</td></tr>
+          {{/rows}}
+        </tbody>
+      </table>
+    </div>
+    {{#footnote}}<p class="fine">{{{footnote}}}</p>{{/footnote}}
+  </div>
+</section>

@@ -1,6 +1,8 @@
 // Tiny DOM helpers. Text always goes in as text nodes, never as HTML.
 
-import type { Stamp } from "./types";
+import { getLang } from "./i18n";
+
+type Stamp = number | string;
 
 export type Child = Node | string | number | null | undefined | false | Child[];
 type Props = Record<string, unknown> | null;
@@ -28,6 +30,9 @@ function add(el: Node, kids: Child[]): void {
   }
 }
 
+/** append() that skips null and false, like h() does. */
+export function put(el: Node, ...kids: Child[]): void { add(el, kids); }
+
 export function clear(el: Element): void { el.replaceChildren(); }
 
 let fieldId = 0;
@@ -46,16 +51,16 @@ export function timeShort(s: Stamp): string {
   const d = toDate(s);
   const now = new Date();
   const sameDay = d.toDateString() === now.toDateString();
-  return new Intl.DateTimeFormat(undefined, sameDay ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "short" }).format(d);
+  return new Intl.DateTimeFormat(getLang(), sameDay ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "short" }).format(d);
 }
 export function timeOnly(s: Stamp): string {
-  return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(toDate(s));
+  return new Intl.DateTimeFormat(getLang(), { hour: "numeric", minute: "2-digit" }).format(toDate(s));
 }
 export function dayLong(s: Stamp): string {
-  return new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(toDate(s));
+  return new Intl.DateTimeFormat(getLang(), { weekday: "long", day: "numeric", month: "long" }).format(toDate(s));
 }
 export function dateTime(s: Stamp): string {
-  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(toDate(s));
+  return new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(toDate(s));
 }
 
 function digits(currency: string): number {
@@ -65,7 +70,7 @@ function digits(currency: string): number {
 export function money(minor: number | null, currency: string | null): string {
   if (minor == null) return "";
   if (!currency) return String(minor / 100);
-  try { return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(minor / 10 ** digits(currency)); }
+  try { return new Intl.NumberFormat(getLang(), { style: "currency", currency }).format(minor / 10 ** digits(currency)); }
   catch { return `${minor / 100} ${currency}`; }
 }
 export function toMinor(major: number, currency: string): number { return Math.round(major * 10 ** digits(currency)); }
@@ -86,3 +91,14 @@ export function toast(text: string, isError = false): void {
 }
 
 export const errText = (e: unknown): string => (e instanceof Error ? e.message : "Something went wrong");
+
+/** Fetches, shows "Loading…" meanwhile, then draws. Errors are shown in place. */
+export async function loadInto<T>(root: HTMLElement, load: () => Promise<T>, draw: (data: T) => void): Promise<void> {
+  const busy = h("p", { class: "empty", role: "status" }, "…");
+  root.append(busy);
+  try { const data = await load(); busy.remove(); draw(data); }
+  catch (e) { busy.textContent = errText(e); busy.classList.add("error"); }
+}
+
+export const hhmm = (min: number): string => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+export const toMin = (v: string): number => { const [a = "0", b = "0"] = v.split(":"); return Number(a) * 60 + Number(b); };

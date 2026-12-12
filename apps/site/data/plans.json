@@ -1,0 +1,9 @@
+{
+  "_comment": "Prices and limits from docs/00-market-handover.md (pricing tiers). Wording of the inclusions lives in the content files.",
+  "plans": [
+    { "id": "starter", "name": "Starter", "usd": 39, "aed": 149, "replies": 1000 },
+    { "id": "growth", "name": "Growth", "usd": 69, "aed": 249, "replies": 3000 },
+    { "id": "pro", "name": "Pro", "usd": 109, "aed": 399, "replies": 8000 }
+  ],
+  "setup": { "usdFrom": 149, "usdTo": 399 }
+}

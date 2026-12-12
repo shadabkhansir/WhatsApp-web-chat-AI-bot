@@ -1,4 +1,4 @@
-import type { ButtonOutcome, HandoverReason, SkillPack, ToolResult } from "../../shared/contracts";
+import type { ButtonOutcome, HandoverReason, SkillPack, ToolContext, ToolResult } from "../../shared/contracts";
 import { badInput, fail, str } from "./util";
 
 export const HANDOVER_REASONS: HandoverReason[] =
@@ -6,6 +6,19 @@ export const HANDOVER_REASONS: HandoverReason[] =
 
 const BUTTON_TITLE_MAX = 20; // WhatsApp reply button
 const ROW_TITLE_MAX = 24;    // WhatsApp list row
+
+/**
+ * Whether we already hold a phone number for the contact. Uses `contactHasPhone` if the engine put it on the context
+ * (not in the contract yet), else reads the tenant module's `contacts` table. Unknown counts as "no phone".
+ */
+function contactHasPhone(ctx: ToolContext & { contactHasPhone?: boolean }): boolean {
+  if (typeof ctx.contactHasPhone === "boolean") return ctx.contactHasPhone;
+  try {
+    // The contacts table belongs to src/tenant; it may be missing (tests, other hosts) or shaped differently.
+    const row = ctx.db.exec<{ phone: string | null }>("SELECT phone FROM contacts WHERE id = ?", ctx.contactId)[0];
+    return typeof row?.phone === "string" && row.phone.trim() !== "";
+  } catch { return false; }
+}
 
 /** Tools every conversation has: hand over to a person, and ask a multiple-choice question. */
 export function createCorePack(): SkillPack {
@@ -34,12 +47,21 @@ export function createCorePack(): SkillPack {
           required: ["question", "options"], additionalProperties: false,
         },
       },
-      // TODO: request_phone (docs 5.3) is not built here; it was not in this work package.
+      {
+        name: "request_phone",
+        description: "Ask the customer to share their phone number with WhatsApp's own share-contact button. Use only when a phone number is needed (for example for a call-back) and give the reason. Ends your turn. Fails if the number is already known or the chat is not on WhatsApp.",
+        input_schema: {
+          type: "object",
+          properties: { reason: { type: "string", maxLength: 300, description: "One short sentence shown to the customer saying why the number is needed." } },
+          required: ["reason"], additionalProperties: false,
+        },
+      },
     ],
     promptFragment:
       "Use handover_to_human with a reason code when a person is needed; never promise a call-back time. " +
-      "Use ask_choice when the customer must pick between a few options.",
-    execute(toolName, input): ToolResult {
+      "Use ask_choice when the customer must pick between a few options. " +
+      "Use request_phone only when a phone number is really needed; never ask the customer to type their number.",
+    execute(toolName, input, ctx): ToolResult {
       if (toolName === "handover_to_human") {
         const bad = badInput(input, ["reason_code"]);
         if (bad) return bad;
@@ -68,6 +90,17 @@ export function createCorePack(): SkillPack {
           return { content: "Question sent with buttons.", sendAndEndTurn: { type: "buttons", text: question, buttons: options.map((title, i) => ({ id: id(i), title })) } };
         }
         return { content: "Question sent as a list.", sendAndEndTurn: { type: "list", text: question, buttonLabel: "Choose", rows: options.map((title, i) => ({ id: id(i), title })) } };
+      }
+      if (toolName === "request_phone") {
+        const bad = badInput(input, ["reason"]);
+        if (bad) return bad;
+        const reason = str(input, "reason", 300);
+        if (!reason) return fail("reason must be a non-empty string of at most 300 characters.");
+        if (!ctx || typeof ctx.contactId !== "string" || !ctx.db) return fail("The phone request is not available here.");
+        if (contactHasPhone(ctx)) return fail("The customer's phone number is already known. Do not ask for it again.");
+        // TODO: web visitors prove a number with "Continue on WhatsApp" (docs 6); that link is the engine's, not a tool here.
+        if (ctx.channel !== "whatsapp") return fail("The phone request button only works on WhatsApp. Offer the customer to continue on WhatsApp instead.");
+        return { content: "Phone request sent to the customer. Their number arrives only if they tap the button.", sendAndEndTurn: { type: "request_phone", text: reason } };
       }
       return fail(`Unknown tool ${toolName}.`);
     },

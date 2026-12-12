@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="{{lang}}" dir="{{dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="{{canonical}}">
+{{#alternates}}<link rel="alternate" hreflang="{{hreflang}}" href="{{href}}">
+{{/alternates}}<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{PRODUCT}}">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{canonical}}">
+<meta property="og:image" content="{{ogImage}}">
+<meta property="og:locale" content="{{ogLocale}}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f6f1e6">
+<link rel="icon" href="{{root}}assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{root}}assets/styles.css">
+{{{jsonld}}}
+</head>
+<body>
+{{{reviewComment}}}
+<a class="skip" href="#main">{{ui.skip}}</a>
+<header class="site-head">
+  <div class="wrap site-head__row">
+    <a class="brand" href="{{homeHref}}"><img src="{{root}}assets/favicon.svg" alt="" width="28" height="28"><span>{{PRODUCT}}</span></a>
+    <nav class="nav nav--wide" aria-label="{{ui.navLabel}}">
+      <ul>
+        {{#nav}}<li><a href="{{href}}"{{{current}}}{{{foreignAttrs}}}>{{label}}{{#foreignNote}} <span class="nav__note">{{foreignNote}}</span>{{/foreignNote}}</a></li>
+        {{/nav}}
+      </ul>
+    </nav>
+    {{#langSwitch}}<a class="lang" href="{{href}}" lang="{{lang}}" hreflang="{{lang}}">{{label}}</a>{{/langSwitch}}
+    <details class="nav nav--small">
+      <summary>{{ui.menu}}</summary>
+      <nav aria-label="{{ui.navLabel}}">
+        <ul>
+          {{#nav}}<li><a href="{{href}}"{{{current}}}{{{foreignAttrs}}}>{{label}}{{#foreignNote}} <span class="nav__note">{{foreignNote}}</span>{{/foreignNote}}</a></li>
+          {{/nav}}
+        </ul>
+      </nav>
+    </details>
+  </div>
+</header>
+<main id="main">
+{{{main}}}
+</main>
+<footer class="site-foot">
+  <div class="wrap site-foot__grid">
+    <div>
+      <p class="site-foot__brand">{{PRODUCT}}</p>
+      <p>{{ui.footTagline}}</p>
+    </div>
+    <nav aria-label="{{ui.footNavLabel}}">
+      <ul>
+        {{#nav}}<li><a href="{{href}}"{{{foreignAttrs}}}>{{label}}{{#foreignNote}} <span class="nav__note">{{foreignNote}}</span>{{/foreignNote}}</a></li>
+        {{/nav}}
+      </ul>
+    </nav>
+    <div class="site-foot__legal">
+      <p>{{ui.footFees}}</p>
+      <p>{{ui.footTrademark}}</p>
+      <p>&copy; {{year}} {{companyName}}. {{ui.footLegalPending}}</p>
+    </div>
+  </div>
+</footer>
+{{#scripts}}<script src="{{src}}" defer></script>
+{{/scripts}}
+</body>
+</html>

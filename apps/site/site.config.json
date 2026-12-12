@@ -1,0 +1,11 @@
+{
+  "productName": "[Product]",
+  "siteUrl": "https://example.invalid",
+  "companyName": "The Growth Folks",
+  "signupUrl": "",
+  "widget": {
+    "scriptUrl": "https://YOUR-API-ORIGIN/widget.js",
+    "key": "WIDGET_KEY_PLACEHOLDER"
+  },
+  "showProof": false
+}

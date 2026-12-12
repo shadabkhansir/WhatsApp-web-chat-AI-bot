@@ -18,5 +18,5 @@ await build({
   legalComments: "none",
 });
 
-for (const f of ["index.html", "manifest.webmanifest", "icon.svg"]) copyFileSync(join(here, f), join(dist, f));
+for (const f of ["index.html", "manifest.webmanifest", "icon.svg", "sw.js"]) copyFileSync(join(here, f), join(dist, f));
 for (const f of ["main.js", "styles.css"]) console.log(`dist/${f} ${(statSync(join(dist, f)).size / 1024).toFixed(1)} KB`);

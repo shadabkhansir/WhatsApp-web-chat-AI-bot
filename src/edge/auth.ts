@@ -6,8 +6,8 @@ import type { ControlStore, SessionRecord } from "./env";
 import { clientIp, error, json, readJsonObject } from "./http";
 
 export const SESSION_COOKIE = "__Host-sid";
-const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
-const LOGIN_TTL_MS = 15 * 60 * 1000;
+export const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+export const LOGIN_TTL_MS = 15 * 60 * 1000;
 
 export interface AuthDeps {
   store: ControlStore;
@@ -44,7 +44,7 @@ function readCookie(req: Request, name: string): string | null {
   return null;
 }
 
-const sessionCookie = (value: string, maxAgeSeconds: number): string =>
+export const sessionCookie = (value: string, maxAgeSeconds: number): string =>
   `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 
 export const originMatches = (req: Request, appOrigin: string | undefined): boolean => {
@@ -90,7 +90,7 @@ export async function revokeAllSessionsForUser(store: ControlStore, userId: stri
   await store.deleteSessionsForUser(userId);
 }
 
-const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
+export const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
 
 /** Handles /api/auth/*. Returns null when the path is not an auth route. */
 export async function handleAuth(req: Request, path: string, deps: AuthDeps): Promise<Response | null> {

@@ -38,7 +38,7 @@ describe("core pack", () => {
     expect(new Set(tools.map((t) => t.name)).size).toBe(tools.length);
     expect(new Set(packs.map((p) => p.name)).size).toBe(4);
     const ids = allMigrations(packs).map((m) => m.id);
-    expect(ids).toEqual(["knowledge_001", "booking_001", "leads_001"]);
+    expect(ids).toEqual(["knowledge_001", "knowledge_002", "booking_001", "booking_002", "leads_001"]);
     for (const t of tools) {
       expect(t.input_schema.additionalProperties).toBe(false);
       expect(Object.keys(t.input_schema.properties).filter((k) => /tenant|contact|conversation/.test(k))).toEqual([]);

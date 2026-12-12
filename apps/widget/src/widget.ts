@@ -1,6 +1,14 @@
 // Web chat widget. One script tag, Shadow DOM, no dependencies.
 // <script src="https://API_ORIGIN/widget.js" data-key="WIDGET_KEY" async></script>
 // Everything the server sends is rendered with textContent: it is data, never markup.
+//
+// Server contract (src/edge/widget.ts):
+//   POST /widget/session {widgetKey, token?, turnstileToken?}      -> {token, expiresAt}; 403 turnstile_* asks for a challenge
+//   POST /widget/message {visitorToken, clientMessageId, text, payloadId?} -> {ok, token, expiresAt}
+//   GET  /widget/messages?token=&after=                            -> {messages: VisitorMessage[]}
+//   POST /widget/link {visitorToken}                               -> {code, waUrl?}
+//   GET  /widget/ws?token=   (only once a conversation exists)     -> {type:"message", message, content}
+// Any response may carry a refreshed token (`visitorToken` or `token`); it always replaces the stored one.
 
 export {}; // module scope, so names here do not clash with DOM globals
 
@@ -16,7 +24,10 @@ interface Msg {
   at: number | string;
   clientMessageId?: string;
 }
-interface Pending { el: HTMLElement; body: Record<string, string>; text: string }
+interface Pending { el: HTMLElement; body: Record<string, string>; text: string; busy?: boolean }
+interface Queued { c: string; t: string; p?: string }
+interface Turnstile { render(el: HTMLElement, o: Record<string, unknown>): unknown }
+const WA = /^https:\/\/(wa\.me|api\.whatsapp\.com)\//; // only WhatsApp links are accepted, so a bad payload cannot plant another URL
 
 const script = document.currentScript as HTMLScriptElement | null;
 
@@ -25,13 +36,15 @@ const STR = {
     open: "Open chat", close: "Close chat", title: "Chat with us", placeholder: "Type a message",
     send: "Send", sending: "Sending", failed: "Not sent. Tap to retry.", typing: "Typing",
     wa: "Continue on WhatsApp", offline: "Reconnecting…", error: "Chat is unavailable right now. Try again.",
-    retry: "Try again", choose: "Choose an option",
+    retry: "Try again", choose: "Choose an option", waOpen: "Open WhatsApp", waCode: "Send this code to us on WhatsApp:",
+    queued: "Will send when you are back online", verify: "Checking you are not a robot…", unread: "new messages",
   },
   ar: {
     open: "افتح المحادثة", close: "أغلق المحادثة", title: "تحدث معنا", placeholder: "اكتب رسالة",
     send: "إرسال", sending: "جارٍ الإرسال", failed: "لم تُرسل. اضغط لإعادة المحاولة.", typing: "يكتب",
     wa: "المتابعة على واتساب", offline: "جارٍ إعادة الاتصال…", error: "المحادثة غير متاحة الآن. حاول مرة أخرى.",
-    retry: "حاول مرة أخرى", choose: "اختر خيارًا",
+    retry: "حاول مرة أخرى", choose: "اختر خيارًا", waOpen: "افتح واتساب", waCode: "أرسل لنا هذا الرمز على واتساب:",
+    queued: "ستُرسل عند عودة الاتصال", verify: "نتحقق أنك لست روبوتًا…", unread: "رسائل جديدة",
   },
 };
 
@@ -72,7 +85,8 @@ box-shadow:0 8px 32px rgba(0,0,0,.28);display:flex;flex-direction:column;overflo
 .t i:nth-child(2){animation-delay:.2s}.t i:nth-child(3){animation-delay:.4s}
 @keyframes k{0%,60%,100%{opacity:.3}30%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.t i{animation:none}}
-.wa{display:block;margin:0 12px 8px;padding:9px 12px;border-radius:10px;background:#e7f6ee;color:#075e45;font-weight:600;text-align:center;text-decoration:none}
+.wa{display:block;width:calc(100% - 24px);border:0;margin:0 12px 8px;padding:9px 12px;border-radius:10px;background:#e7f6ee;color:#075e45;font-weight:600;text-align:center;text-decoration:none}
+.wa:disabled{opacity:.6}.q{font-size:12px;color:var(--mu)}
 .e{display:flex;gap:8px;padding:10px;border-top:1px solid var(--ln);align-items:flex-end}
 .e textarea{flex:1;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:8px 10px;resize:none;max-height:96px;min-height:40px}
 .e button{background:var(--a);color:#fff;border:0;border-radius:10px;padding:0 14px;height:40px;font-weight:600}
@@ -103,14 +117,31 @@ function init(): void {
   // API origin comes from the script URL; data-api overrides it for local demos.
   const origin = script.dataset.api || new URL(script.src, location.href).origin;
   const wsOrigin = origin.replace(/^http/, "ws");
-  const storeKey = "wcw:" + key;
+  // Test mode (the owner app's simulator): its own storage key, opens at once, and tells the server it is a test.
+  const test = script.dataset.test === "1";
+  const storeKey = "wcw:" + key + (test ? ":test" : "");
+  const queueKey = storeKey + ":q";
   const docEl = document.documentElement;
   const lang = (script.dataset.lang || docEl.lang || navigator.language || "en").toLowerCase();
   const rtl = docEl.dir === "rtl" || document.body?.dir === "rtl" || getComputedStyle(docEl).direction === "rtl";
   const t = lang.startsWith("ar") ? STR.ar : STR.en;
 
   let token: string | null = null;
-  try { token = localStorage.getItem(storeKey); } catch { /* storage blocked: session lasts for this page only */ }
+  let exp = 0;
+  try {
+    const s = JSON.parse(localStorage.getItem(storeKey) || "null") as { t?: unknown; e?: unknown } | null;
+    if (s && typeof s.t === "string") { token = s.t; exp = Number(s.e) || 0; }
+  } catch { /* storage blocked or old format: a new session starts with the first message */ }
+
+  /** Keeps whatever token a response carries. Called on every JSON answer. */
+  function adopt(j: unknown): void {
+    const o = (j && typeof j === "object" ? j : {}) as { visitorToken?: unknown; token?: unknown; expiresAt?: unknown };
+    const tk = typeof o.visitorToken === "string" ? o.visitorToken : typeof o.token === "string" ? o.token : "";
+    if (!tk) return;
+    token = tk;
+    exp = typeof o.expiresAt === "number" ? o.expiresAt : Date.now() + 25 * 60000;
+    try { localStorage.setItem(storeKey, JSON.stringify({ t: token, e: exp })); } catch { /* ignore */ }
+  }
 
   let lastId = "";
   let ws: WebSocket | null = null;
@@ -120,6 +151,8 @@ function init(): void {
   let typingTimer = 0;
   let started = false;
   let starting = false;
+  let hasConv = false; // a conversation exists on the server: the socket and the WhatsApp button make sense
+  let sessionP: Promise<string> | null = null;
   let unread = 0;
   const seen = new Set<string>();
   const pending = new Map<string, Pending>();
@@ -160,7 +193,10 @@ function init(): void {
   typing.hidden = true;
   typing.append(el("i"), el("i"), el("i"), el("span", "v", t.typing));
 
-  const wa = el("a", "wa", t.wa);
+  const waBtn = el("button", "wa", t.wa);
+  waBtn.type = "button";
+  waBtn.hidden = true;
+  const wa = el("a", "wa");
   wa.hidden = true;
   wa.target = "_blank";
   wa.rel = "noopener noreferrer";
@@ -175,7 +211,7 @@ function init(): void {
   const sendBtn = el("button", "", t.send);
   sendBtn.type = "submit";
   form.append(input, sendBtn);
-  panel.append(head, status, log, wa, form);
+  panel.append(head, status, log, waBtn, wa, form);
 
   const launcher = el("button", "l");
   launcher.type = "button";
@@ -262,20 +298,33 @@ function init(): void {
     bubble(m, mine);
     if (live && !mine && panel.hidden) {
       unread++;
-      badge.textContent = String(unread);
+      badge.textContent = unread > 9 ? "9+" : String(unread);
       badge.hidden = false;
+      launcher.setAttribute("aria-label", `${t.open} (${unread} ${t.unread})`);
     }
   }
 
+  function gotConv(): void {
+    hasConv = true;
+    if (wa.hidden && script!.dataset.wa !== "0") waBtn.hidden = false;
+  }
+
+  function showWa(url: string, code: string): void {
+    wa.textContent = code ? `${t.waOpen} · ${code}` : t.waOpen;
+    wa.href = url;
+    wa.hidden = false;
+    waBtn.hidden = true;
+  }
+
   function onEvent(data: unknown, live = true): void {
-    const d = data as { type?: string; message?: Msg; url?: string };
+    const d = data as { type?: string; message?: Msg; content?: { type?: string; buttons?: Btn[]; rows?: Row[] }; url?: string };
     if (!d || typeof d !== "object") return;
-    if (d.type === "message" && d.message) onMessage(d.message, live);
-    else if (d.type === "typing") showTyping(true);
-    else if (d.type === "wa_link" && typeof d.url === "string" && /^https:\/\/(wa\.me|api\.whatsapp\.com)\//.test(d.url)) {
-      wa.href = d.url; // only WhatsApp links are accepted, so a bad payload cannot plant another URL
-      wa.hidden = false;
-    }
+    if (d.type === "message" && d.message) {
+      // The socket sends the stored message plus the outbound content; buttons and list rows live in the content.
+      const c = d.content;
+      onMessage(c && (c.type === "buttons" || c.type === "list") ? { ...d.message, kind: c.type, buttons: c.buttons, rows: c.rows } : d.message, live);
+    } else if (d.type === "typing") showTyping(true);
+    else if (d.type === "wa_link" && typeof d.url === "string" && WA.test(d.url)) showWa(d.url, "");
   }
 
   // ---------- transport ----------
@@ -287,36 +336,77 @@ function init(): void {
     });
   }
 
-  function dropToken(): void {
-    token = null;
-    try { localStorage.removeItem(storeKey); } catch { /* ignore */ }
+  /** Cloudflare Turnstile, loaded only when the server asks for it. Rendered outside the shadow root, above the launcher. */
+  function challenge(siteKey: string | undefined): Promise<string> {
+    const sk = siteKey || script!.dataset.turnstileKey;
+    if (!sk) return Promise.reject(new Error("turnstile"));
+    return new Promise((resolve, reject) => {
+      const w = window as unknown as { turnstile?: Turnstile };
+      const box = el("div");
+      box.style.cssText = "position:fixed;inset-block-end:84px;inset-inline-end:16px;z-index:2147483001";
+      document.body.append(box);
+      setStatus(t.verify);
+      const end = (): void => { box.remove(); setStatus(null); };
+      const fail = (): void => { end(); reject(new Error("turnstile")); };
+      const run = (): void => {
+        if (!w.turnstile) { fail(); return; }
+        w.turnstile.render(box, { sitekey: sk, language: lang.slice(0, 2), callback: (tk: string) => { end(); resolve(tk); }, "error-callback": fail });
+      };
+      if (w.turnstile) { run(); return; }
+      const s = el("script");
+      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.async = true;
+      s.onload = run;
+      s.onerror = fail;
+      document.head.append(s);
+    });
   }
 
-  async function ensureSession(): Promise<string> {
-    if (token) return token;
-    // TODO: Cloudflare Turnstile. Render the challenge here and send turnstileToken once the site key is issued.
-    const r = await call("/widget/session", { widgetKey: key });
+  /**
+   * A usable token. The stored one goes along with a renewal: while it is valid the server renews it silently;
+   * once expired the visitor keeps their conversation after a Turnstile check; with none a new visitor starts.
+   */
+  function ensureSession(force = false): Promise<string> {
+    if (token && !force && exp - Date.now() > 60000) return Promise.resolve(token);
+    return (sessionP ||= renew().finally(() => { sessionP = null; }));
+  }
+
+  async function renew(): Promise<string> {
+    const body: Record<string, unknown> = { widgetKey: key };
+    if (token) body.token = token;
+    if (test) body.test = true;
+    let r = await call("/widget/session", body);
+    if (r.status === 403) {
+      const j = (await r.json().catch(() => ({}))) as { error?: string; siteKey?: string };
+      if (/turnstile/.test(String(j.error))) {
+        body.turnstileToken = await challenge(j.siteKey);
+        r = await call("/widget/session", body);
+      }
+    }
     if (!r.ok) throw new Error("session " + r.status);
-    const j = (await r.json()) as { visitorToken: string };
-    token = j.visitorToken;
-    try { localStorage.setItem(storeKey, token); } catch { /* ignore */ }
+    token = null;
+    adopt(await r.json());
+    if (!token) throw new Error("session");
     return token;
   }
 
-  async function fetchMessages(): Promise<void> {
+  async function fetchMessages(again = true): Promise<void> {
     const tk = await ensureSession();
     const r = await call(`/widget/messages?token=${encodeURIComponent(tk)}${lastId ? "&after=" + encodeURIComponent(lastId) : ""}`);
-    if (r.status === 401 || r.status === 403) { dropToken(); throw new Error("expired"); }
+    if (r.status === 401 && again) { await ensureSession(true); return fetchMessages(false); }
+    if (r.status === 409) return; // no conversation yet
     if (!r.ok) throw new Error("messages " + r.status);
-    const j = (await r.json()) as { messages?: Msg[]; waLink?: string };
-    const first = !lastId;
-    for (const m of j.messages || []) onMessage(m, !first);
+    const j = (await r.json()) as { messages?: Msg[] };
+    adopt(j);
+    const list = j.messages || [];
+    if (list.length) gotConv();
+    for (const m of list) onMessage(m, started);
   }
 
   function startPolling(): void {
     if (pollTimer) return;
     pollTimer = window.setInterval(() => {
-      if (document.hidden) return;
+      if (document.hidden || !navigator.onLine) return;
       fetchMessages().then(() => setStatus(null), () => setStatus(t.offline));
     }, 3000);
   }
@@ -324,49 +414,48 @@ function init(): void {
   function stopPolling(): void { clearInterval(pollTimer); pollTimer = 0; }
 
   function connect(): void {
-    if (!token || ws) return;
+    if (!hasConv || ws) return;
     let opened = false;
-    let sock: WebSocket;
-    try { sock = new WebSocket(`${wsOrigin}/widget/ws?token=${encodeURIComponent(token)}`); }
-    catch { wsFailed(); return; }
-    ws = sock;
-    sock.onopen = () => {
-      opened = true;
-      wsFails = 0;
-      stopPolling();
-      setStatus(null);
-      fetchMessages().catch(() => { /* catch up on anything missed while disconnected */ });
-    };
-    sock.onmessage = (ev) => {
-      try { onEvent(JSON.parse(String(ev.data))); } catch { /* ignore malformed frames */ }
-    };
-    sock.onclose = () => {
-      if (ws === sock) ws = null;
-      if (!opened) wsFails++;
-      wsFailed();
-    };
+    ensureSession().then((tk) => {
+      if (ws) return;
+      const sock = new WebSocket(`${wsOrigin}/widget/ws?token=${encodeURIComponent(tk)}`);
+      ws = sock;
+      sock.onopen = () => {
+        opened = true;
+        wsFails = 0;
+        stopPolling();
+        setStatus(null);
+        fetchMessages().catch(() => { /* catch up on anything missed while disconnected */ });
+      };
+      sock.onmessage = (ev) => {
+        try { onEvent(JSON.parse(String(ev.data))); } catch { /* ignore malformed frames */ }
+      };
+      sock.onclose = () => {
+        if (ws === sock) ws = null;
+        if (!opened) wsFails++;
+        wsFailed();
+      };
+    }).catch(() => { wsFails++; wsFailed(); });
   }
 
   function wsFailed(): void {
-    // Back off 1 s, 2 s, 4 s … up to 30 s. After three failures in a row, poll as well.
-    if (wsFails >= 3) startPolling();
+    // Back off 1 s, 2 s, 4 s … up to 30 s. Until the socket is back, poll.
+    startPolling();
     clearTimeout(wsTimer);
     const delay = Math.min(30000, 1000 * 2 ** Math.min(wsFails, 5)) + Math.random() * 500;
     wsTimer = window.setTimeout(connect, wsFails >= 3 ? 30000 : delay);
   }
 
+  /** History and live updates. A new visitor has neither, so nothing is asked of the server before their first message. */
   async function start(): Promise<void> {
-    if (started || starting) return;
+    if (started || starting || !token) return;
     starting = true;
     setStatus(null);
     try {
-      try { await fetchMessages(); }
-      catch (e) {
-        if ((e as Error).message !== "expired") throw e;
-        await fetchMessages(); // stored token was rejected: one fresh session
-      }
+      await fetchMessages();
       started = true;
       connect();
+      flush();
     } catch {
       setStatus(t.error, true);
     } finally {
@@ -374,53 +463,96 @@ function init(): void {
     }
   }
 
-  // ---------- sending ----------
-  function send(text: string, payloadId?: string): void {
-    const cid = uuid();
+  // ---------- sending (with an offline queue that survives a reload) ----------
+  function saveQueue(): void {
+    const q: Queued[] = [];
+    pending.forEach((p, c) => q.push({ c, t: p.text, ...(p.body.payloadId ? { p: p.body.payloadId } : {}) }));
+    try { if (q.length) localStorage.setItem(queueKey, JSON.stringify(q)); else localStorage.removeItem(queueKey); } catch { /* ignore */ }
+  }
+
+  function note(p: Pending, cls: string, text: string): void {
+    p.el.querySelectorAll(".v,.f,.q").forEach((x) => x.remove());
+    if (text) p.el.append(el("span", cls, text));
+  }
+
+  function enqueue(cid: string, text: string, payloadId?: string): void {
     const wrap = bubble({ id: cid, author: "customer", kind: "text", text, at: Date.now() }, true);
     wrap.classList.add("w");
-    wrap.append(el("span", "v", t.sending));
-    const body: Record<string, string> = { clientMessageId: cid };
-    if (payloadId) body.payloadId = payloadId; else body.text = text;
-    pending.set(cid, { el: wrap, body, text });
+    // The text always goes along: the server stores it as the visitor's message; payloadId marks a tapped option.
+    const body: Record<string, string> = { clientMessageId: cid, text };
+    if (payloadId) body.payloadId = payloadId;
+    const p: Pending = { el: wrap, body, text };
+    note(p, "v", t.sending);
+    pending.set(cid, p);
     mineIds.add(cid);
+  }
+
+  function send(text: string, payloadId?: string): void {
+    const cid = uuid();
+    enqueue(cid, text, payloadId);
+    saveQueue();
     void post(cid, 0);
+  }
+
+  /** Sends everything still waiting: after a reload, when the browser comes back online, when the panel opens. */
+  function flush(): void {
+    if (!navigator.onLine) return;
+    pending.forEach((_p, cid) => void post(cid, 0));
   }
 
   async function post(cid: string, attempt: number): Promise<void> {
     const p = pending.get(cid);
-    if (!p) return;
+    if (!p || p.busy) return;
+    if (!navigator.onLine) { note(p, "q", t.queued); return; }
+    p.busy = true;
+    note(p, "v", t.sending);
     try {
-      const tk = await ensureSession();
-      const r = await call("/widget/message", { visitorToken: tk, ...p.body });
-      if (r.status === 401 || r.status === 403) dropToken();
+      let r = await call("/widget/message", { visitorToken: await ensureSession(), ...p.body });
+      if (r.status === 401) r = await call("/widget/message", { visitorToken: await ensureSession(true), ...p.body });
       if (!r.ok) throw new Error(String(r.status));
+      adopt(await r.json().catch(() => null));
       // Sent. The same clientMessageId on a retry is deduplicated by the server.
       p.el.classList.remove("w");
-      p.el.querySelector(".v")?.remove();
+      note(p, "", "");
       pending.delete(cid);
+      saveQueue();
       echoes.push(p.text);
       if (echoes.length > 20) echoes.shift();
       showTyping(true);
-      if (!started) void start();
+      gotConv();
+      if (started) { connect(); if (!ws || ws.readyState !== 1) startPolling(); } else void start();
     } catch {
+      p.busy = false;
+      if (!navigator.onLine) { note(p, "q", t.queued); return; }
       if (attempt < 3) {
         window.setTimeout(() => void post(cid, attempt + 1), 1000 * 2 ** attempt);
         return;
       }
-      p.el.querySelector(".v")?.remove();
-      if (!p.el.querySelector(".f")) {
-        const retry = el("button", "f", t.failed);
-        retry.type = "button";
-        retry.onclick = () => {
-          retry.remove();
-          p.el.append(el("span", "v", t.sending));
-          void post(cid, 0);
-        };
-        p.el.append(retry);
-      }
+      note(p, "", "");
+      const retry = el("button", "f", t.failed);
+      retry.type = "button";
+      retry.onclick = () => void post(cid, 0);
+      p.el.append(retry);
     }
   }
+
+  // "Continue on WhatsApp": the server issues a one-time code; the visitor sends it from WhatsApp to prove their number.
+  waBtn.onclick = async () => {
+    waBtn.disabled = true;
+    try {
+      const r = await call("/widget/link", { visitorToken: await ensureSession() });
+      if (!r.ok) throw new Error(String(r.status));
+      const j = (await r.json()) as { code?: unknown; waUrl?: unknown };
+      adopt(j);
+      const code = typeof j.code === "string" ? j.code : "";
+      if (typeof j.waUrl === "string" && WA.test(j.waUrl)) { showWa(j.waUrl, code); wa.focus(); }
+      else if (code) { bubble({ id: uuid(), author: "agent", kind: "text", text: `${t.waCode} ${code}`, at: Date.now() }, false); waBtn.hidden = true; }
+      else throw new Error("link");
+    } catch {
+      setStatus(t.error);
+    }
+    waBtn.disabled = false;
+  };
 
   // ---------- events ----------
   function toggle(open: boolean): void {
@@ -430,7 +562,7 @@ function init(): void {
     if (open) {
       unread = 0;
       badge.hidden = true;
-      void start();
+      if (started) flush(); else void start();
       scroll();
       input.focus();
     } else {
@@ -440,7 +572,7 @@ function init(): void {
 
   launcher.onclick = () => toggle(panel.hidden);
   closeBtn.onclick = () => toggle(false);
-  statusBtn.onclick = () => void start();
+  statusBtn.onclick = () => { setStatus(null); if (started) { flush(); fetchMessages().catch(() => setStatus(t.offline)); } else void start(); };
   panel.addEventListener("keydown", (e) => { if (e.key === "Escape") toggle(false); });
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -458,8 +590,20 @@ function init(): void {
     input.style.height = Math.min(96, input.scrollHeight) + "px";
   };
 
+  window.addEventListener("online", () => { setStatus(null); flush(); if (started) fetchMessages().catch(() => { /* next poll */ }); });
+  window.addEventListener("offline", () => setStatus(t.offline));
+
+  // Messages typed before a reload or while offline are shown again and sent when possible.
+  try {
+    for (const q of JSON.parse(localStorage.getItem(queueKey) || "[]") as Queued[]) {
+      if (q && typeof q.c === "string" && typeof q.t === "string") enqueue(q.c, q.t, q.p);
+    }
+  } catch { /* ignore a damaged queue */ }
+
   // A returning visitor reconnects quietly so the unread badge works with the panel closed.
   if (token) void start();
+  else if (pending.size) flush();
+  if (test) toggle(true);
 }
 
 if (document.body) init();

@@ -5,7 +5,7 @@ import {
   type AgentRunner, type Db, type InboundMessage, type OutboundContent, type ParsedWebhook, type SendResult,
   type SkillPack, type StaffIdentity, type ToolJournal, type TurnInput, type TurnResult, type WhatsAppSender,
 } from "../shared/contracts";
-import { TenantEngine, sha256Hex, type TenantEvent } from "./engine";
+import { OPT_OUT_TEXT, TenantEngine, sha256Hex, type TenantEvent } from "./engine";
 import { runMigrations } from "./schema";
 
 const usage = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0, modelCalls: 1 };
@@ -173,21 +173,24 @@ describe("ingest", () => {
     await h.send(h.wa(" STOP. "));
     expect(h.q(`SELECT hash FROM suppression`)).toEqual([{ hash: await sha256Hex("U1") }]);
     expect(h.q(`SELECT * FROM turns WHERE status = 'pending'`)).toHaveLength(0);
+    // wave 2: the first opt-out gets exactly one fixed confirmation
+    expect(h.sends).toHaveLength(2);
+    expect(h.sends[1]!.content).toEqual({ type: "text", text: OPT_OUT_TEXT });
     // staff tries to write: not sent
     const c = h.conv();
     await h.engine.staffRequest(owner, "POST", `/conversations/${c.id}/messages`, { text: "are you sure?" });
-    expect(h.sends).toHaveLength(1);
-    expect(h.q(`SELECT status, error FROM outbox ORDER BY created_at DESC LIMIT 1`)).toEqual([{ status: "failed", error: "suppressed" }]);
+    expect(h.sends).toHaveLength(2);
+    expect(h.q(`SELECT status, error FROM outbox WHERE error IS NOT NULL`)).toEqual([{ status: "failed", error: "suppressed" }]);
     // customer reopens: replies allowed, templates still never
     h.advance(1000);
     await h.send(h.wa("إيقاف")); // Arabic stop word also counts, stays suppressed
     await h.send(h.wa("actually, hello"));
     await h.engine.staffRequest(owner, "POST", `/conversations/${c.id}/messages`, { text: "welcome back" });
-    expect(h.sends).toHaveLength(2);
+    expect(h.sends).toHaveLength(3); // no second confirmation for the repeated stop word
     h.db.exec(`INSERT INTO outbox (id, conversation_id, content, status, attempts, next_at, created_at) VALUES ('ob_t', ?, ?, 'queued', 0, ?, ?)`,
       c.id, JSON.stringify({ type: "template", name: "promo", language: "en", bodyParams: [] }), h.now(), h.now());
     await h.engine.drainOutbox();
-    expect(h.sends).toHaveLength(2);
+    expect(h.sends).toHaveLength(3);
     expect(h.q(`SELECT status, error FROM outbox WHERE id = 'ob_t'`)).toEqual([{ status: "failed", error: "suppressed" }]);
   });
 

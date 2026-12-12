@@ -1,7 +1,8 @@
 // Inbox list and single conversation view, both updated live from the WebSocket.
 
-import { api, get, onLive } from "./api";
+import { createLinkCode, getConversation, listConversations, onLive, sendReply, setMode as apiSetMode } from "./api";
 import { clear, errText, h, timeOnly, timeShort, toast } from "./dom";
+import { t } from "./i18n";
 import type { Conversation, Filter, Message, Mode } from "./types";
 
 const FILTERS: [Filter, string][] = [["needs_person", "Needs a person"], ["agent", "AI handling"], ["all", "All"]];
@@ -10,13 +11,11 @@ let filter: Filter = "needs_person";
 const MODE_LABEL: Record<Mode, string> = { agent: "AI handling", human: "Person replying", paused: "Paused" };
 const CHANNEL_LABEL = { whatsapp: "WhatsApp", web: "Web chat" };
 
-function matches(c: Conversation, f: Filter): boolean {
-  return f === "needs_person" ? c.needsPerson : f === "agent" ? c.mode === "agent" && !c.needsPerson : true;
-}
-
 export function inboxList(root: HTMLElement): () => void {
   let list: Conversation[] = [];
-  const tabs = h("div", { class: "tabs", role: "tablist", "aria-label": "Conversation filter" });
+  let delayed = false;
+  let reloadTimer = 0;
+  const tabs = h("div", { class: "tabs", role: "tablist", "aria-label": t("Conversation filter") });
   const body = h("div", { id: "inbox-list", role: "tabpanel", "aria-live": "polite" });
   root.append(tabs, body);
 
@@ -26,26 +25,27 @@ export function inboxList(root: HTMLElement): () => void {
       tabs.append(h("button", {
         type: "button", role: "tab", "aria-selected": String(f === filter), "aria-controls": "inbox-list",
         onclick: () => { filter = f; drawTabs(); void load(); },
-      }, label));
+      }, t(label)));
     }
   }
 
   function draw(): void {
     clear(body);
+    if (delayed) body.append(h("p", { class: "banner warn", role: "status" }, t("AI replies are delayed right now. Customers may wait longer than usual.")));
     if (!list.length) {
-      body.append(h("p", { class: "empty" }, filter === "needs_person" ? "Nobody is waiting for a person. The AI is handling the rest." : "No conversations here yet."));
+      body.append(h("p", { class: "empty" }, filter === "needs_person" ? t("Nobody is waiting for a person. The AI is handling the rest.") : t("No conversations here yet.")));
       return;
     }
     const ul = h("ul", { class: "list" });
-    for (const c of [...list].sort((a, b) => +new Date(b.lastAt) - +new Date(a.lastAt))) {
+    for (const c of [...list].sort((a, b) => b.lastAt - a.lastAt)) {
       ul.append(h("li", null, h("a", { class: "row", href: `#/inbox/${encodeURIComponent(c.id)}` },
         h("span", { class: "row-top" },
           h("strong", { dir: "auto" }, c.contactName),
-          h("time", null, timeShort(c.lastAt))),
+          c.lastAt ? h("time", null, timeShort(c.lastAt)) : null),
         h("span", { class: "row-text", dir: "auto" }, c.lastText),
         h("span", { class: "badges" },
-          h("span", { class: `badge ${c.channel}` }, CHANNEL_LABEL[c.channel]),
-          c.needsPerson ? h("span", { class: "badge warn" }, "Needs a person") : h("span", { class: `badge ${c.mode}` }, MODE_LABEL[c.mode])))));
+          h("span", { class: `badge ${c.channel}` }, t(CHANNEL_LABEL[c.channel])),
+          c.needsPerson ? h("span", { class: "badge warn" }, t("Needs a person")) : h("span", { class: `badge ${c.mode}` }, t(MODE_LABEL[c.mode]))))));
     }
     body.append(ul);
   }
@@ -53,7 +53,9 @@ export function inboxList(root: HTMLElement): () => void {
   async function load(): Promise<void> {
     body.setAttribute("aria-busy", "true");
     try {
-      list = (await get<{ conversations: Conversation[] }>(`/api/t/conversations?filter=${filter}`)).conversations;
+      const r = await listConversations(filter);
+      list = r.conversations;
+      delayed = r.repliesDelayed;
       draw();
     } catch (e) {
       clear(body);
@@ -65,77 +67,85 @@ export function inboxList(root: HTMLElement): () => void {
   drawTabs();
   void load();
 
-  return onLive((e) => {
-    if (e.type !== "conversation") return;
-    list = list.filter((c) => c.id !== e.conversation.id);
-    if (matches(e.conversation, filter)) list.push(e.conversation);
-    draw();
+  // The server pushes small events, not whole rows, so the list is re-read (at most once a second).
+  const off = onLive(() => {
+    clearTimeout(reloadTimer);
+    reloadTimer = window.setTimeout(() => void load(), 1000);
   });
+  return () => { clearTimeout(reloadTimer); off(); };
 }
 
 const AUTHOR_LABEL: Record<Message["author"], string> = {
   customer: "Customer", agent: "AI", staff: "Staff", app: "WhatsApp app", system: "System",
 };
+const STATUS_LABEL: Record<string, string> = { queued: "sending", sent: "sent", delivered: "delivered", read: "read", failed: "not sent" };
 
 export function conversationView(root: HTMLElement, id: string): () => void {
   let conv: Conversation | null = null;
-  const seen = new Set<string>();
+  const seen = new Map<string, { m: Message; el: HTMLElement }>();
   const optimistic: { text: string; el: HTMLElement }[] = [];
 
-  const title = h("h2", { dir: "auto" }, "Conversation");
+  const title = h("h2", { dir: "auto" }, t("Conversation"));
   const badges = h("span", { class: "badges" });
-  const head = h("div", { class: "conv-head" }, h("a", { href: "#/inbox", class: "back", "aria-label": "Back to inbox" }, "‹ Inbox"), h("div", null, title, badges));
-  const log = h("div", { class: "log", role: "log", "aria-live": "polite", "aria-label": "Messages", tabIndex: 0 });
-  const handBack = h("button", { type: "button", class: "btn", onclick: () => void setMode("agent") }, "Hand back to AI");
-  const pause = h("button", { type: "button", class: "btn", onclick: () => void setMode("paused") }, "Pause");
-  const actions = h("div", { class: "conv-actions" }, handBack, pause);
+  const head = h("div", { class: "conv-head" }, h("a", { href: "#/inbox", class: "back", "aria-label": t("Back to inbox") }, `‹ ${t("Inbox")}`), h("div", null, title, badges));
+  const log = h("div", { class: "log", role: "log", "aria-live": "polite", "aria-label": t("Messages"), tabIndex: 0 });
+  const handBack = h("button", { type: "button", class: "btn", onclick: () => void setMode("agent") }, t("Hand back to AI"));
+  const pause = h("button", { type: "button", class: "btn", onclick: () => void setMode("paused") }, t("Pause"));
+  const waLink = h("button", { type: "button", class: "btn", hidden: true, onclick: () => void sendWaLink() }, t("Send WhatsApp link"));
+  const actions = h("div", { class: "conv-actions" }, handBack, pause, waLink);
   const input = h("textarea", { id: "reply", rows: 2, dir: "auto", required: true, maxlength: 4000, "aria-describedby": "reply-note" });
-  const send = h("button", { type: "submit", class: "btn primary" }, "Send");
-  const note = h("p", { id: "reply-note", class: "note" }, "Replying pauses the AI for this chat");
+  const send = h("button", { type: "submit", class: "btn primary" }, t("Send"));
+  const note = h("p", { id: "reply-note", class: "note" }, t("Replying pauses the AI for this chat"));
   const form = h("form", { class: "reply", onsubmit: (e: Event) => { e.preventDefault(); void reply(); } },
-    h("label", { for: "reply" }, "Your reply"), note, h("div", { class: "reply-row" }, input, send));
+    h("label", { for: "reply" }, t("Your reply")), note, h("div", { class: "reply-row" }, input, send));
   root.append(h("div", { class: "conv" }, head, log, actions, form));
 
   function drawHead(): void {
     if (!conv) return;
     title.textContent = conv.contactName;
     clear(badges);
-    badges.append(h("span", { class: `badge ${conv.channel}` }, CHANNEL_LABEL[conv.channel]), h("span", { class: `badge ${conv.mode}` }, MODE_LABEL[conv.mode]));
-    if (conv.needsPerson) badges.append(h("span", { class: "badge warn" }, "Needs a person"));
+    badges.append(h("span", { class: `badge ${conv.channel}` }, t(CHANNEL_LABEL[conv.channel])), h("span", { class: `badge ${conv.mode}` }, t(MODE_LABEL[conv.mode])));
+    if (conv.needsPerson) badges.append(h("span", { class: "badge warn" }, t("Needs a person")));
     handBack.disabled = conv.mode === "agent" && !conv.needsPerson;
     pause.disabled = conv.mode === "paused";
-    note.textContent = conv.mode === "agent" ? "Replying pauses the AI for this chat" : "The AI is not replying in this chat. Use “Hand back to AI” when you are done.";
+    waLink.hidden = conv.channel !== "web";
+    note.textContent = conv.mode === "agent" ? t("Replying pauses the AI for this chat") : t("The AI is not replying in this chat. Use “Hand back to AI” when you are done.");
   }
 
   function bubble(m: Message, pending = false): HTMLElement {
     if (m.author === "system") return h("p", { class: "sys", dir: "auto" }, m.text);
-    const label = m.author === "customer" ? conv?.contactName || AUTHOR_LABEL.customer : AUTHOR_LABEL[m.author];
-    return h("div", { class: `msg ${m.direction} ${m.author}${pending ? " pending" : ""}` },
+    const label = m.author === "customer" ? conv?.contactName || t(AUTHOR_LABEL.customer) : t(AUTHOR_LABEL[m.author]);
+    const status = pending ? "queued" : m.status;
+    return h("div", { class: `msg ${m.direction} ${m.author}${pending ? " pending" : ""}${status === "failed" ? " failed" : ""}` },
       h("span", { class: "who" }, label),
       h("p", { dir: "auto" }, m.text || `[${m.kind}]`),
-      h("time", null, timeOnly(m.at), m.direction === "out" && m.status ? ` · ${pending ? "sending" : m.status}` : ""));
+      h("time", null, timeOnly(m.at), m.direction === "out" && status ? ` · ${t(STATUS_LABEL[status] || status)}` : ""));
   }
 
   function append(m: Message): void {
-    if (seen.has(m.id)) return;
-    seen.add(m.id);
+    const old = seen.get(m.id);
+    if (old) { // the POST answer and the pushed copy are the same message; the later one wins
+      const el = bubble(m);
+      old.el.replaceWith(el);
+      seen.set(m.id, { m, el });
+      return;
+    }
     if (m.author === "staff") {
       const i = optimistic.findIndex((o) => o.text === m.text);
       if (i >= 0) optimistic.splice(i, 1)[0]!.el.remove();
     }
-    log.append(bubble(m));
+    const el = bubble(m);
+    seen.set(m.id, { m, el });
+    log.append(el);
     log.scrollTop = log.scrollHeight;
   }
 
   async function load(): Promise<void> {
     try {
-      const [all, msgs] = await Promise.all([
-        get<{ conversations: Conversation[] }>("/api/t/conversations?filter=all"),
-        get<{ messages: Message[] }>(`/api/t/conversations/${encodeURIComponent(id)}/messages`),
-      ]);
-      conv = all.conversations.find((c) => c.id === id) || null;
+      const r = await getConversation(id);
+      conv = r.conversation;
       drawHead();
-      msgs.messages.forEach(append);
+      r.messages.forEach(append);
     } catch (e) {
       log.append(h("p", { class: "empty error" }, errText(e)));
     }
@@ -144,7 +154,7 @@ export function conversationView(root: HTMLElement, id: string): () => void {
   async function reply(): Promise<void> {
     const text = input.value.trim();
     if (!text) return;
-    const el = bubble({ id: "", direction: "out", author: "staff", kind: "text", text, at: Date.now(), status: "sending" }, true);
+    const el = bubble({ id: "", seq: 0, direction: "out", author: "staff", kind: "text", text, at: Date.now(), status: "queued" }, true);
     const entry = { text, el };
     optimistic.push(entry);
     log.append(el);
@@ -152,15 +162,14 @@ export function conversationView(root: HTMLElement, id: string): () => void {
     input.value = "";
     send.disabled = true;
     try {
-      await api("POST", `/api/t/conversations/${encodeURIComponent(id)}/messages`, { text });
-      el.classList.remove("pending");
-      if (conv) { conv.mode = conv.mode === "agent" ? "human" : conv.mode; conv.needsPerson = false; drawHead(); }
+      append(await sendReply(id, text));
+      if (conv) { conv.mode = "human"; conv.needsPerson = false; drawHead(); }
     } catch (e) {
       const i = optimistic.indexOf(entry);
       if (i >= 0) optimistic.splice(i, 1);
       el.remove();
       input.value = text; // nothing is lost: the text goes back in the box
-      toast(`Not sent. ${errText(e)}`, true);
+      toast(`${t("Not sent.")} ${errText(e)}`, true);
     }
     send.disabled = false;
     input.focus();
@@ -168,18 +177,37 @@ export function conversationView(root: HTMLElement, id: string): () => void {
 
   async function setMode(mode: Mode): Promise<void> {
     try {
-      await api("POST", `/api/t/conversations/${encodeURIComponent(id)}/mode`, { mode });
+      await apiSetMode(id, mode);
       if (conv) { conv.mode = mode; if (mode === "agent") conv.needsPerson = false; drawHead(); }
-      toast(mode === "agent" ? "The AI is handling this chat again" : "Paused. Nobody replies until you hand it back.");
+      toast(mode === "agent" ? t("The AI is handling this chat again") : t("Paused. Nobody replies until you hand it back."));
     } catch (e) {
       toast(errText(e), true);
     }
   }
 
+  /** Web chat only: a one-time code moves the chat to WhatsApp. The text goes in the reply box so a person reads it before sending. */
+  async function sendWaLink(): Promise<void> {
+    waLink.disabled = true;
+    try {
+      const { code, waUrl } = await createLinkCode(id);
+      input.value = waUrl
+        ? t("Continue this chat on WhatsApp: {url} (the code {code} is already filled in, just press send).", { url: waUrl, code })
+        : t("To continue on WhatsApp, send the code {code} to our WhatsApp number.", { code });
+      input.focus();
+      toast(t("Link added to your reply. Check it, then press Send. The code works for 15 minutes."));
+    } catch (e) { toast(errText(e), true); }
+    waLink.disabled = false;
+  }
+
   void load();
 
   return onLive((e) => {
-    if (e.type === "message" && e.conversationId === id) append(e.message);
-    else if (e.type === "conversation" && e.conversation.id === id) { conv = e.conversation; drawHead(); }
+    if (e.conversationId !== id) return;
+    if (e.type === "message") append(e.message);
+    else if (e.type === "status") { const s = seen.get(e.messageId); if (s) append({ ...s.m, status: e.status }); }
+    else if (conv) {
+      if (e.type === "mode") conv.mode = e.mode; else conv.needsPerson = true;
+      drawHead();
+    }
   });
 }

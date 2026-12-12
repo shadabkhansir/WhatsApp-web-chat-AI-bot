@@ -1,0 +1,12 @@
+<section class="band {{tone}}">
+  <div class="wrap">
+    <header class="sec-head">
+      {{#kicker}}<p class="kicker">{{kicker}}</p>{{/kicker}}
+      <h2>{{heading}}</h2>
+    </header>
+    <ul class="cards">
+      {{#items}}<li><h3><a href="{{href}}"{{{attrs}}}>{{title}}</a></h3><p>{{body}}</p></li>
+      {{/items}}
+    </ul>
+  </div>
+</section>

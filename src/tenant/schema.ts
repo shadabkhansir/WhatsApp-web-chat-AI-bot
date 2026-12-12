@@ -41,7 +41,8 @@ export const CORE_MIGRATIONS: Migration[] = [
          id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, message_id TEXT, content TEXT NOT NULL,
          status TEXT NOT NULL CHECK (status IN ('queued','sending','sent','failed','awaiting_status')),
          attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, external_id TEXT, error TEXT,
-         created_at INTEGER NOT NULL)`,
+         created_at INTEGER NOT NULL,
+         bypass_suppression INTEGER NOT NULL DEFAULT 0)`, // only the one opt-out confirmation sets this
       `CREATE INDEX IF NOT EXISTS idx_outbox_status ON outbox (status, next_at)`,
       `CREATE TABLE IF NOT EXISTS jobs (
          id TEXT PRIMARY KEY, kind TEXT NOT NULL, due_at INTEGER NOT NULL, payload TEXT, done INTEGER NOT NULL DEFAULT 0)`,
@@ -49,6 +50,15 @@ export const CORE_MIGRATIONS: Migration[] = [
       `CREATE TABLE IF NOT EXISTS suppression (hash TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
       // content-free: never store text, phone numbers or ids of people here
       `CREATE TABLE IF NOT EXISTS turn_events (at INTEGER NOT NULL, kind TEXT NOT NULL, ms INTEGER)`,
+      // wave 2 (added to core_001 because nothing is deployed yet; after the first deploy new tables need a new migration id)
+      // tick effects (reminders ...): one row per dedupe key, written in the same transaction as the outbox row
+      `CREATE TABLE IF NOT EXISTS sent_effects (dedupe_key TEXT PRIMARY KEY, at INTEGER NOT NULL, outcome TEXT)`,
+      // web-to-WhatsApp link codes: only the SHA-256 of the code is stored
+      `CREATE TABLE IF NOT EXISTS link_codes (
+         code_hash TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, expires_at INTEGER NOT NULL,
+         used_at INTEGER, created_at INTEGER NOT NULL)`,
+      // account-level notices for the owner app (reconnect, template category change, limit reached). No customer data.
+      `CREATE TABLE IF NOT EXISTS tenant_events (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT)`,
     ],
   },
 ];

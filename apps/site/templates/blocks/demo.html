@@ -1,0 +1,9 @@
+<section class="band">
+  <div class="wrap prose">
+    <h2>{{heading}}</h2>
+    {{{html}}}
+    <p class="demo__status" id="demo-status" role="status" hidden>{{status}}</p>
+    <!-- The chat widget. The key below is a placeholder: set widget.scriptUrl and widget.key in site.config.json. -->
+    <script src="{{widgetScriptUrl}}" data-key="{{widgetKey}}" data-lang="{{widgetLang}}" data-title="{{widgetTitle}}" async onerror="document.getElementById('demo-status').hidden=false"></script>
+  </div>
+</section>

@@ -7,7 +7,7 @@ import {
 } from "../index";
 import { fmtLocalIso, localToUtc } from "../common/time";
 
-const pack = createBookingPack();
+const pack = createBookingPack({ minNoticeMinutes: 0, maxDaysAhead: 365 }); // wave 1 tests predate the notice and horizon defaults
 const DUBAI = "Asia/Dubai";
 const NOW = Date.UTC(2026, 11, 14, 6, 0); // Mon 14 Dec 2026, 10:00 in Dubai
 let db: Db;
@@ -18,7 +18,7 @@ function ctx(contactId: string, over: Partial<ToolContext> = {}): ToolContext {
 }
 const run = (tool: string, input: Record<string, unknown>, c: ToolContext) => pack.execute(tool, input, c) as ToolResult;
 const holdIdOf = (contactId: string) => db.exec<{ id: string }>("SELECT id FROM booking_holds WHERE contact_id = ? ORDER BY created_at DESC, id DESC", contactId)[0]?.id;
-const bookings = () => db.exec<{ id: string; contact_id: string; status: string; start_at: number }>("SELECT * FROM bookings ORDER BY created_at, id");
+const bookings = () => db.exec<{ id: string; contact_id: string; status: string; start_at: number }>("SELECT * FROM bookings ORDER BY created_at, rowid") // rowid: ids are random, so id order was flaky;
 const allDays = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, openMin: 540, closeMin: 1080 }));
 
 beforeEach(() => {
