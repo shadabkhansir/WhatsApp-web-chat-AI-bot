@@ -1,5 +1,6 @@
 // Composition root: the ONLY edge file that imports other modules. Everything else takes injected collaborators.
 // Spots that depend on another module's final shape are marked `// INTEGRATE:`.
+import { domainRoutes } from "./domainRoutes";
 import { anthropicModelClient, createAgentRunner } from "../agent";
 import { createBookingPack, createCorePack, createKnowledgePack, createLeadsPack } from "../domain";
 import { createWhatsAppSender, exchangeCode, listAccessibleNumbers, parseWebhook, verifyChallenge, verifyWebhookSignature } from "../meta";
@@ -68,7 +69,7 @@ configureTenantDO(({ env: rawEnv, ctx }) => {
     // An empty key makes model calls fail, which the runner reports as retry_later / handover; nothing is sent blind.
     agent: createAgentRunner({ model: anthropicModelClient(env.ANTHROPIC_API_KEY ?? "") }),
     whatsapp: tenantId ? lazyWhatsAppSender(env, tenantId) : null,
-    // INTEGRATE: domainRoutes ("/items", "/bookings", "/staff", "/leads") are not wired yet; those staff paths answer 404.
+    domainRoutes,
     // INTEGRATE: circuitOpen (daily LLM spend cap per tenant) is not wired.
   };
 });
