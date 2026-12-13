@@ -239,6 +239,7 @@ See the master plan for work packages and dates. The order is: skeleton and Tena
 5. Does SQLite full-text search cope with Arabic and mixed-language queries, or are embeddings needed?
 6. UAE health-data rules for clinics: lawyer.
 7. How Durable Objects behave during gradual deployments (two code versions live).
+8. Can a business that creates its own Meta app use the Cloud API for its own number with no App Review and no Tech Provider on our side (section 14.1)? Test with the first pilot.
 
 ## 13. Review log (12 Dec 2026)
 
@@ -279,3 +280,48 @@ Three independent reviewers read version 1 without being told what to look for. 
 | 31 | Contradictions across the three documents (delivery) | Medium | Plan and handover aligned |
 
 Findings 32 to 36 were duplicates of the above across reviewers. Not yet resolved, by design: the open questions in section 12.
+
+## 14. Additions planned 13 Dec 2026
+
+Prompted by reading the open-source project wacrm (ArnasDon/wacrm, MIT, Next.js and Supabase, one business per install). We keep our own multi-tenant design; these four features are added to the plan, and one is deliberately deferred. None is built yet.
+
+### 14.1 Own-app connection mode (pilot route)
+
+A second way to connect WhatsApp next to Embedded Signup: the business creates its own Meta app and gives us its WABA id, phone number id, a system-user access token and the app secret. Purpose: pilots can go live on their real number before our App Review passes.
+
+- Webhook: a per-channel URL `/webhook/meta/c/<channel key>` (random, unguessable key). The signature is verified with **that channel's** app secret, stored encrypted like the token. The shared `/webhook/meta` route keeps using our own app secret.
+- Binding: ids typed by the owner are checked with Meta using the token (the number must belong to that WABA, and the token must reach it) before the row is written. The unique constraint on the number still applies.
+- The same checks as the normal route follow: payment method, templates, coexistence checklist.
+- Limits: the owner does the Meta setup with our guide (about 30 minutes, usually with us on a call); tokens can expire or be revoked, so connection health must watch for error 190. This mode is hidden behind an operator flag, not offered in self-serve signup.
+- Unverified: see open question 8.
+
+### 14.2 Agency accounts and white label
+
+- New Control D1 tables: `agencies`, `agency_members`, and `tenants.agency_id`. An agency member gets a membership on each client tenant with a role; the existing tenant switcher does the rest. Tenant isolation does not change: every request still resolves one tenant from the session.
+- Agency console: list of client businesses with connection health, usage and plan; create a client tenant from an industry template; no cross-tenant inbox in version 1.
+- Billing: the agency pays for its clients on one invoice at a volume price; limits are still per tenant.
+- White label: logo, colours and product name in the owner app and widget per agency; "powered by" removable; custom domain later.
+- Every agency-staff access to a client tenant is written to that tenant's audit table, and the client owner can remove the agency.
+
+### 14.3 Public API, outbound webhooks and MCP server
+
+- API keys per tenant: random, shown once, stored hashed, scoped (read, write per resource), revocable, with last-used time. A key resolves exactly one tenant; it is never accepted on staff routes.
+- `/api/v1`: read contacts, conversations (metadata by default; message text needs an explicit scope), bookings, leads, items; write items and staff hours; create a booking through the same slot checks as the agent. No endpoint sends a free-form WhatsApp message outside the 24-hour window.
+- Outbound webhooks: `booking.created`, `booking.cancelled`, `lead.submitted`, `conversation.handover`; signed with a per-tenant secret and timestamp, retried with backoff, URL rules as for custom actions (section 7).
+- MCP server: a thin layer over `/api/v1` for Claude and similar assistants. Read-only by default; write tools are opt-in, take `dry_run` (default true) and return a diff. Tool results are data, never instructions.
+- Rate limits per key; usage counted per tenant.
+
+### 14.4 Lead pipeline
+
+- `lead_stages` per tenant (default: new, contacted, qualified, won, lost) and a `stage`, `owner_user_id` and optional `value_minor` on leads; stage changes are recorded.
+- Owner app: board view with drag between stages, filters by source ad, link from a lead to its conversation.
+- Staff-only follow-up reminders ("3 leads have had no reply for 24 hours"). Nothing is sent to the customer automatically.
+- The report gains leads by stage and by ad.
+
+### 14.5 Bring your own AI key (deferred)
+
+Not built until a customer asks. If built: Pro and agency plans only, Anthropic keys only so the tested model stays the same, key encrypted like WhatsApp tokens, no price reduction, and a clear inbox banner when the key fails. Reason for deferring: it saves about $1 to $8 a month per customer and adds a support burden.
+
+### 14.6 Still after 20 paying customers
+
+Visual automation builder and broadcasts with opt-in. wacrm's implementations are a useful MIT-licensed reference for both.

@@ -83,3 +83,7 @@ Eight more parallel sessions ran. State now: `npm run typecheck` clean, `npm tes
 **Unverified stubs:** the Paddle billing provider, all Meta field names flagged in `src/meta/NOTES.md`, the Graph version and rate table. **Assumptions to confirm:** trial plan of 200 replies for 14 days; starter template items are created switched off; Turnstile is skipped when its secret is unset.
 
 Each module's `NOTES.md` has the full detail.
+
+## Update: 13 Dec 2026, planned additions
+
+Four features were added to the plan and none is built: own-app WhatsApp connection for pilots, lead pipeline board, public API with webhooks and an MCP server, agency accounts with white label. Design is in `docs/01-architecture.md` section 14; order is in `docs/02-master-plan.md` (work packages 19 to 23). Do the six integration steps above first.

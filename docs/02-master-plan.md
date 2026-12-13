@@ -64,6 +64,18 @@ One work package = one thread = one pull request, tests first. Each has a "done 
 | 17 | Ad source report: Click-to-WhatsApp referral stored and shown per booking and lead | Report shows bookings per ad | 20 |
 | 18 | Restore drill, tenant deletion, export, migration walk | A demo tenant is restored and reconciled from the runbook | 21 to 22 |
 
+**Added 13 Dec 2026 (architecture section 14):**
+
+| WP | Name | Done when | When |
+|---|---|---|---|
+| 19 | Own-app connection mode | A pilot business connects its real number with its own Meta app and a forged webhook for that channel is rejected | Before pilots (weeks 7 to 8), if Stage 0 confirms it works |
+| 20 | Lead pipeline board | A lead moves from new to won on a phone and the report shows leads by stage | With lead capture (weeks 12 to 13) |
+| 21 | Public API keys and outbound webhooks | A revoked key stops working at once; a booking fires a signed webhook | After 5 paying |
+| 22 | Agency accounts and white label | An agency creates two client businesses, sees both, and neither client can see the other | After 5 paying, before the reseller channel opens |
+| 23 | MCP server over the public API | Claude lists today's bookings read-only; a write needs opt-in and confirm | After WP 21 |
+
+Bring-your-own AI key is deferred until a customer asks (architecture 14.5).
+
 **After 5 paying:** voice notes, Google Calendar sync, conversion events to Meta (needs the extra permission and Marketing API access). **After 20 paying:** catalog and orders, quotes, order status, custom actions, follow-up campaigns with opt-in.
 
 **Cut from version 1 after review:** per-conversation objects, extra queues, coexistence history sync, push notifications, an AI gateway, a second LLM provider, per-tenant evals that block publishing, a full operator console. The first 10 customers are onboarded by hand.
@@ -110,7 +122,7 @@ Release rule: nothing ships to production with a failing platform eval or cross-
 
 **Pilots (weeks 9 to 14)**
 - 5 pilots, 30 days free, price agreed up front, onboarded by you in person.
-- **WhatsApp for pilots depends on Meta.** In order of preference: (a) App Review has passed and they connect through Embedded Signup; (b) Meta confirms pilots can be added as app testers; (c) the pilot runs web chat plus a "Chat on WhatsApp" link to a new number you register for them under your own account, clearly temporary. Decide per pilot; do not promise WhatsApp on their main number before (a) or (b) is real.
+- **WhatsApp for pilots depends on Meta.** In order of preference: (a) App Review has passed and they connect through Embedded Signup; (b) Meta confirms pilots can be added as app testers; (b2) the pilot connects through its **own Meta app** (architecture 14.1), which may need no review on our side; test this first in Stage 0; (c) the pilot runs web chat plus a "Chat on WhatsApp" link to a new number you register for them under your own account, clearly temporary. Decide per pilot; do not promise WhatsApp on their main number before (a) or (b) is real.
 - Before connecting: coexistence checklist (greeting and away messages off, Meta's own agent off, broadcast lists will stop, open the phone app at least every two weeks) and a payment method on their WhatsApp account.
 - Weekly 15-minute check-in; day-25 conversion call with numbers from the basic report.
 - A small Click-to-WhatsApp ad per pilot (AED 300 to 500 of their budget) once WhatsApp is live, to show bookings per ad.
@@ -131,7 +143,7 @@ Release rule: nothing ships to production with a failing platform eval or cross-
 | TagSure and CatalogBadge customers | Stage 2 onward | "Your ads now turn into bookings on WhatsApp" |
 | Click-to-WhatsApp ads for the product itself | Stage 3 | The ad opens a chat with our own agent, which books a demo |
 | SEO by industry and country | Stage 3 onward | "WhatsApp booking for salons", "Meta Business Agent alternative", in English, Arabic, Spanish, Portuguese |
-| Agencies and resellers | Stage 4 | 20 to 30% recurring |
+| Agencies and resellers | From the end of Stage 3 | Agency plan with white label (WP 22); 20 to 30% recurring or volume pricing |
 | Meta partner directory | After Tech Provider approval | Free inbound |
 | Done-for-you setup ($149 to $399) | From stage 2 | Cash early and learning about new industries |
 
