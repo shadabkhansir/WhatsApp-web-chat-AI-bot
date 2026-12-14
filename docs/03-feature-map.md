@@ -28,7 +28,7 @@ Status: **Built** (in the repo, tested, not yet deployed), **Planned** (already 
 | WhatsApp, official API | All | Built |
 | Website chat widget | Wati, Gallabox, Tidio, respond.io | Built |
 | Website to WhatsApp handover | Few | Built (one-time code) |
-| Instagram DMs and comments, Messenger | Wati, Interakt, Gallabox, Manychat, respond.io | **New (WP 31)**, launch scope. Salons live on Instagram, so this is the first extra channel |
+| Instagram DMs, Messenger (competitors also handle comments; we do direct messages only) | Wati, Interakt, Gallabox, Manychat, respond.io | **New (WP 31)**, launch scope. Salons live on Instagram, so this is the first extra channel |
 | WhatsApp voice notes in | Several | Planned, launch scope (WP 35) |
 | Calls and voice AI | Wati, Gallabox, respond.io, Tidio | Skip: per-minute costs, a different product |
 | Email, SMS, Telegram, TikTok, RCS | Wati, respond.io, Manychat | Skip: not where small appointment businesses lose customers |
@@ -122,7 +122,7 @@ Status: **Built** (in the repo, tested, not yet deployed), **Planned** (already 
 |---|---|---|
 | Self-serve signup, trial, plans, billing | All | Built (billing provider is an unverified stub) |
 | Two-factor login for owners | respond.io | **New (WP 32)**, before selling to strangers |
-| Data export, audit log view | respond.io, Tidio | **New (WP 32)**; deletion is built |
+| Data export, audit log view | respond.io, Tidio | **New (WP 32)**; tenant and customer deletion is WP 18a, before the first pilot |
 | Agency and white label, remove branding | Tidio ($20 add-on), Wati partners | Planned (WP 22) |
 | Several numbers or locations | All (add-on) | Partly built (Pro allows 2 numbers). Multi-location calendar: WP 44 |
 | SSO, IP allow-list, HIPAA | Enterprise tiers | Skip |
@@ -130,7 +130,7 @@ Status: **Built** (in the repo, tested, not yet deployed), **Planned** (already 
 
 ## What changes in the plan
 
-**Decision 14 Dec 2026 (Shadab): every gap is launch scope (P0).** The product opens to the public only with the whole list above built, except the rows marked "Skip". Work packages 19 to 44 are in `docs/02-master-plan.md` section 3 with the build order. Pilots still start in week 9 on the core. Public launch moves from about week 26 to about week 64 at 20 hours a week.
+**Decision 14 Dec 2026 (Shadab): every gap is launch scope (P0).** The product opens to the public only with the whole list above built, except the rows marked "Skip". Every package, its block and its dates are in `docs/02-master-plan.md` section 3, which is the single source of truth. Pilots run on the core from week 11. After the blind review of version 3 the public launch estimate is about week 90 at 20 hours a week.
 
 ## What we will not chase
 

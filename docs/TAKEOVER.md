@@ -115,3 +115,18 @@ Worth reading before building the matching work package:
 | Inbox (WP 25) | `src/lib/ai/auto-reply.ts`, `handoff.ts` | AI badge on messages, take over and resume, handoff note for the human, reply cap per conversation |
 
 Not there, so nothing to learn: multi-tenant billing, booking, website chat, coexistence echoes, opt-in and opt-out records, catalog or orders, voice notes, calendar sync. Its AI is retrieval over embeddings (OpenAI embeddings, any chat provider) with no tool use and no confirmation step, which is weaker than our design.
+
+## Update: 14 Dec 2026, version 3 of the architecture and plan
+
+`docs/01-architecture.md` and `docs/02-master-plan.md` are now version 3: one merged design for the whole feature set, reviewed blind by three reviewers (45 findings, log in architecture 15.2). Read those two first; the earlier "Update" sections above are history. What changes for the code that already exists (do these with the six integration steps, before any pilot):
+
+1. Webhook: split the body per entry, journal per tenant slice, and make the tenant object reject a channel or binding generation it does not own (architecture 4.1).
+2. Statuses: dedupe by message id and status, forward-only (4.2).
+3. Turns: journal the model response before running tools; stage lead and notify effects and promote them at commit; natural keys for leads and holds (4.2).
+4. Sending: random outbox ids, fence and time-to-live re-check on every attempt, 60-second bound on ambiguous sends, outbox lanes (4.2).
+5. Confirmation: button only, single-use token bound to contact, conversation and record version (5.4).
+6. Web-to-WhatsApp link: one-way; web rights only after a Yes button on WhatsApp, 30 minutes (6.1).
+7. Never send WhatsApp to a number that has not messaged the tenant; cap unverified holds (5.4, 4.2).
+8. `src/meta/send.ts`: do not send `recipient_type` together with `recipient`.
+9. Suppression entries as an HMAC under a per-tenant key; 30-day journal lifecycle (6.1, 10.9).
+10. New before the first pilot: tenant and customer deletion with tombstones, migration walk with per-tenant release, restore drill, operator two-factor, AI disclosure line, alarm re-arm with overdue check (plan WP 18a, 4, 7, 11).
