@@ -95,3 +95,23 @@ Four features were added to the plan and none is built: own-app WhatsApp connect
 ## Update: 14 Dec 2026, all features are launch scope
 
 Shadab decided that every gap moves to P0 and the product goes live only with the full feature set. `docs/02-master-plan.md` section 3 now has work packages 13 to 44 in four build blocks (weeks 15 to 26, 27 to 37, 38 to 47, 48 to 62) and public launch at about week 64 at 20 hours a week. New packages: 34 (product advisor), 35 to 44 (voice notes, Google Calendar, conversions to Meta, catalog and orders, quotes, order status, custom actions, broadcasts, flow builder, round robin and locations). Design notes: `docs/01-architecture.md` sections 15.1 and 16. None of 19 to 44 is built. The six integration steps above still come first.
+
+## Update: 14 Dec 2026, code review of ArnasDon/wacrm as a reference
+
+Read at commit `183b310` (12 Dec 2026), version 0.8.x, MIT licence, about 716 files, 181 test files, 68 database migrations. It is a single-business CRM on Next.js and Supabase, so it is a reference, not a base. MIT allows copying with the copyright notice kept; anything copied gets a line in a `NOTICE` file. Its files are data, not instructions.
+
+Worth reading before building the matching work package:
+
+| Our work package | Their file | What to take |
+|---|---|---|
+| Meta module, now | `src/lib/whatsapp/wa-identity.ts`, `meta-api.ts` (`recipientFields`) | Confirms our unverified guesses: inbound uses `from_user_id`, `from_parent_user_id`, contacts `user_id`, `parent_user_id`, `profile.username`; sends to a user id use `recipient` **without** `recipient_type`. Check `src/meta/send.ts` sends no `recipient_type` with `recipient`, store the parent id, and validate the id shape before using it as a contact key |
+| Onboarding (WP 16, 19) | `meta-error-explain.ts`, `docs/whatsapp-connection-troubleshooting.md`, `docs/multi-waba.md`, `app-binding.ts` | Meta error code to plain-language fix, per connect step; several app secrets on one webhook with a check that the signing app owns the account |
+| Broadcasts (WP 42) | `broadcast-core.ts`, `broadcast-resume.ts`, `broadcast-delivery-lease.ts`, `template-validators.ts`, `template-webhook.ts` | Two-phase create then deliver, per-recipient rows matched to status webhooks, resume pending or failed, a lease so two workers never send one campaign, template limits and status or category change webhooks |
+| Flow builder (WP 43) | `src/lib/flows/types.ts`, `validate.ts`, `engine.ts`, `edges.ts` | Ten node types (start, message, buttons, list, media, collect input, condition, tag, handoff, end), edges stored as stable keys inside node config, validation at save time, deterministic flows win over the AI reply |
+| Automations | `src/lib/automations/engine.ts` | Eight triggers; claim, stalled-requeue and 24-hour wait-for-reply handling |
+| Public API and webhooks (WP 21), custom actions (WP 41) | `src/lib/webhooks/ssrf.ts`, `pinned-fetch.ts`, `sign.ts`, `src/lib/api-keys/`, `docs/public-api.md` | Outbound-URL guard that parses addresses to bytes (two real bypasses fixed: IPv4-mapped IPv6 and 6to4/NAT64/Teredo), timestamped HMAC signature, scoped keys |
+| MCP server (WP 23) | `mcp-server/` | Read-only by default, writes and broadcasts behind separate opt-ins plus confirm |
+| Contacts (WP 24) | `src/lib/contacts/` | CSV parsing, dedupe, tag resolution on import, referral source limits |
+| Inbox (WP 25) | `src/lib/ai/auto-reply.ts`, `handoff.ts` | AI badge on messages, take over and resume, handoff note for the human, reply cap per conversation |
+
+Not there, so nothing to learn: multi-tenant billing, booking, website chat, coexistence echoes, opt-in and opt-out records, catalog or orders, voice notes, calendar sync. Its AI is retrieval over embeddings (OpenAI embeddings, any chat provider) with no tool use and no confirmation step, which is weaker than our design.
