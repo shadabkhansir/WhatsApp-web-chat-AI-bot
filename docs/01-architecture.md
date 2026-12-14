@@ -340,3 +340,15 @@ Full comparison in `docs/03-feature-map.md`. Design notes for the new work packa
 - **Instagram and Messenger (WP 31).** New `Channel` values and a second module beside `src/meta` for the Messenger Platform; needs its own Meta permissions and review. The 24-hour rule and human-agent tag differ from WhatsApp and must be modelled separately.
 - **Account security (WP 32).** TOTP secrets encrypted like tokens, recovery codes hashed, required for the operator and offered to owners. Audit view reads the tenant's existing audit table.
 - **WhatsApp forms (WP 33).** Flows are created per tenant from a fixed set of our own layouts; responses arrive as webhooks and are treated as untrusted customer input.
+
+### 15.1 Product advisor for online shops (WP 34)
+
+Today the agent can answer questions about items of kind `product` from the knowledge list (name, description, price), in text only. It cannot filter by attributes, check stock, show images or send product cards.
+
+- **Sync, read-only:** Shopify (Admin API), a Google Merchant Center feed URL, a Meta catalog, or CSV. Scheduled pull into tenant tables `products` and `product_variants` (title, description, price, sale price, currency, availability, image URL, product URL, category, attributes). The catalog is data from an outside system: descriptions are untrusted text and are never treated as instructions.
+- **Tool:** `recommend_products({need, budget_max?, category?, attributes?})` returns up to 5 in-stock products. Retrieval is full-text plus attribute filters; embeddings only if evals show full-text is not enough. Every price and stock state it returns goes into `facts`, so the grounding check applies as it does for services.
+- **Reply format:** on WhatsApp, an interactive product message when the tenant has a Meta catalog linked, otherwise image, name, price and link; on the website, product cards in the widget. One reply per turn still holds.
+- **Buying:** version 1 sends the customer to the shop's own product or cart link with a source tag. No cart or payment inside the chat until the catalog and orders skill.
+- **Measurement:** clicks per recommendation and, with the shop's order webhook, orders that followed a chat.
+- **Guardrails:** never recommend out-of-stock items, never state a discount that is not in the feed, hand over on returns, refunds and order problems.
+- **Positioning risk:** this is where Meta's free agent is strongest, and Interakt and Wati sell commerce cheaply. Our angle is the website chat plus WhatsApp in one, and feeds already cleaned by CatalogBadge.

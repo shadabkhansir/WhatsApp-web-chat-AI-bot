@@ -80,6 +80,7 @@ Status: **Built** (in the repo, tested, not yet deployed), **Planned** (already 
 | Google Calendar sync | respond.io | Planned (after 5 paying) |
 | Deposit or payment link in chat | Interakt, Gallabox, Wati | **New (WP 30)**: a deposit is the strongest fix for no-shows |
 | WhatsApp native forms (Flows) | Interakt, Gallabox, Wati | **New (WP 33)** for lead capture and booking |
+| Product suggestions from the catalog | Tidio, Interakt, Wati, Meta Business Agent | Partly built (text answers from the item list). Product advisor with cards, stock and filters: **New (WP 34)** |
 | Catalog, cart, checkout, order updates | Interakt, Wati, Gallabox | Planned (after 20 paying) |
 | Shopify: abandoned cart, order notices | Interakt, Wati | Planned with catalog; natural cross-sell with CatalogBadge |
 

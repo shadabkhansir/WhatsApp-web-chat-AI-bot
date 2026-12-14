@@ -91,6 +91,12 @@ Bring-your-own AI key is deferred until a customer asks (architecture 14.5).
 | 33 | WhatsApp native forms for lead capture and booking | A lead form is completed inside WhatsApp in one screen | After 5 paying |
 | 31 | Instagram DMs and Messenger as channels | An Instagram DM is answered by the same agent and appears in the same inbox | After 20 paying, earlier if Stage 0 owners ask |
 
+**Added 14 Dec 2026, product suggestions for online shops (architecture 15.1):**
+
+| WP | Name | Done when | When |
+|---|---|---|---|
+| 34 | Product advisor skill: read-only catalog sync (Shopify, Google Merchant Center feed, Meta catalog, CSV) and a `recommend_products` tool that returns product cards with image, price, stock and a link to the product or cart | "A gift under 200 AED for my mother" returns three in-stock products with correct prices on WhatsApp and on the website chat, and each click is counted | After 5 paying, tested first with CatalogBadge shops; it is the first part of the catalog and orders skill, which stays after 20 paying |
+
 Effect on dates: WP 24 and 25 add about two weeks before pilots are comfortable; WP 26, 28, 29 and 32 add about three weeks to Stage 3. Self-serve launch moves from about week 22 to about week 26 at 20 hours a week.
 
 **After 5 paying:** voice notes, Google Calendar sync, conversion events to Meta (needs the extra permission and Marketing API access). **After 20 paying:** catalog and orders, quotes, order status, custom actions, follow-up campaigns with opt-in.
