@@ -1,15 +1,17 @@
 # WhatsApp + web chat AI agent: End-to-end plan
 
-*Version 2, 12 Dec 2026. From today to a product with paying customers. Read with `WHATSAPP_AI_BOT_HANDOVER.md` (market, pricing, product shape) and `WHATSAPP_AI_BOT_ARCHITECTURE.md` (technical design, version 2). Owner: Shadab, solo, The Growth Folks. Working name: "the product". Version 1 of this plan was reviewed blind by three independent reviewers together with the architecture; the main change is the timeline, which was about half of what is realistic. Where this plan and the handover disagree on build length, scope or dates, this plan wins.*
+*Version 3, 14 Dec 2026. From today to a product with paying customers. Read with `docs/01-architecture.md` (technical design, version 3), `docs/03-feature-map.md` (what the industry offers), `docs/00-market-handover.md` (market, pricing) and `docs/TAKEOVER.md` (what code exists). Owner: Shadab, solo, The Growth Folks. Working name: "the product". Version 1 was reviewed blind and re-timed (version 2). Version 3 merges the decisions of 13 and 14 Dec: the features found in wacrm and in six competitors, the product advisor for online shops, and Shadab's decision that every feature is built before public launch. Version 3 was reviewed blind again (architecture 15.2). Where this plan and the handover disagree, this plan wins.*
 
 ## 1. The plan on one page
 
-> **Scope decision, 14 Dec 2026 (Shadab):** every gap found in the feature check moves into launch scope (**P0**). The product goes live to the public only when the whole feature set is built. Nothing is left for "after 5 paying" or "after 20 paying". Pilots still start in week 9 on the core, because they are tests, not the launch. The cost is time: public launch moves from about week 26 to **about week 64** at 20 hours a week (section 3). Only the items marked "Skip" in `docs/03-feature-map.md` and bring-your-own AI key stay out.
+> **Scope decision, 14 Dec 2026 (Shadab):** every gap found in the feature check moves into launch scope (**P0**). The product goes live to the public only when the whole feature set is built. Nothing is left for "after 5 paying" or "after 20 paying". Pilots still start in week 9 on the core, because they are tests, not the launch. The cost is time: public launch is **about week 64** at 20 hours a week (section 3). Only the items marked "Skip" in `docs/03-feature-map.md` and bring-your-own AI key stay out.
+>
+> **State of the code, 14 Dec 2026:** a first version of the core (work packages 1, 2, 4 to 10, 12, 13 and parts of 11, 14, 15, 16) was written on 12 Dec: 324 tests pass in Node, nothing is deployed, and nothing has run against Meta, Cloudflare or the live model. Stage 1 is therefore "make it real", not "write it": integrate, deploy, test on real services. The dates are not shortened for this, because the untested half of each package is the slow half.
 
 | Stage | When | Outcome | Gate to pass |
 |---|---|---|---|
 | **0. Validate and set up** | Weeks 1 to 2 | 10 owner conversations, Meta verification started, name, domain, repo | 3 of 10 owners say they'd pay $39+ and that Meta's free agent isn't enough |
-| **1. Build the core** | Weeks 3 to 8 | Thin WhatsApp slice first (weeks 3 to 4), **App Review submitted by week 6**, then web chat, inbox, agent with Answers and Booking, simulator | A demo tenant books correctly in English and Arabic; App Review is in Meta's queue |
+| **1. Make the core real** | Weeks 3 to 8 | The six integration steps in `docs/TAKEOVER.md`, staging deploy, the WhatsApp slice on a real number (weeks 3 to 4), **App Review submitted by week 6**, evals run live, then web chat, inbox, agent with Answers and Booking verified end to end | A demo tenant books correctly in English and Arabic; App Review is in Meta's queue |
 | **2. Pilots** | Weeks 9 to 14 | 5 free pilots, onboarded by hand. They start on web chat; WhatsApp is added as soon as Meta allows (see 7) | 3 of 5 pilots agree a price before day 30 |
 | **3. Build the full feature set (P0)** | Weeks 15 to about 62 | Every work package 13 to 44. Pilots that agreed a price stay on as paying early-access customers and test each feature as it lands | Every P0 work package passes its "done when"; at least 3 pilots are paying |
 | **4. Public launch** | About weeks 63 to 64 | Full regression, website, self-serve signup opens to strangers | 5 paying customers; one signed up with no help |
@@ -21,10 +23,10 @@
 ## 2. Stage 0: validate and set up (weeks 1 to 2)
 
 **Validate (before writing code)**
-- [ ] List 30 businesses in one Dubai area across two industries. Recommended: **salons and barbers** (booking) and **one lead-driven, non-health industry such as real estate agents or home services** (lead capture). Clinics are out of version 1 (health-data law, see architecture 8.6).
+- [ ] List 30 businesses in one Dubai area across two industries. Recommended: **salons and barbers** (booking) and **one lead-driven, non-health industry such as real estate agents or home services** (lead capture). Clinics are out of version 1 (health-data law, see architecture 10.6).
 - [ ] 10 owner conversations. Ask: chats a day, missed chats, no-shows or lost leads a week, have they tried Meta's free agent, what they use now, what they'd pay. Also ask the **onboarding pre-check questions**: is the number on the WhatsApp Business app or personal WhatsApp, is there a Facebook business portfolio, is the number already with another provider, do they use broadcast lists.
 - [ ] Test Meta Business Agent yourself on a UAE number with a real price list. Write down exactly what it can't do.
-- [ ] Test on your own number (answers two open questions in architecture section 12): do greeting and away messages produce echo webhooks, and what does the owner lose when coexistence is switched on.
+- [ ] Test on your own number (answers open questions in architecture section 14): do greeting and away messages produce echo webhooks, and what does the owner lose when coexistence is switched on.
 
 **Company and accounts**
 - [ ] Product name, trademark check, domain.
@@ -44,98 +46,90 @@
 
 ## 3. What gets built: work packages
 
-One work package = one thread = one pull request, tests first. Each has a "done when" that can be checked on a phone.
+One work package = one thread = one pull request, tests first. Each has a "done when" that can be checked on a phone. Every package ships behind a per-tenant switch that is off by default. "Code" says what exists today: **first code** means written and passing tests in Node but never run on real services; **none** means design only.
 
-| WP | Name | Done when | Weeks |
+**Core (weeks 3 to 14: make real, then pilots)**
+
+| WP | Name | Done when | Weeks | Code |
+|---|---|---|---|---|
+| 1 | Skeleton: Worker, Control D1, TenantDO, CI, staging, content-free turn events | Create a tenant and see an empty inbox on staging | 3 | First code |
+| 2 | **Meta slice**: webhook with R2 journal, send a message, create a template, Embedded Signup with Meta-verified binding, token vault | Your own number receives and answers a fixed reply; a second test business connects through Embedded Signup; a replayed webhook causes no duplicate | 3 to 5 | First code |
+| 3 | **App Review submission**: screencasts, privacy policy, WhatsApp permissions | Submitted to Meta | 5 to 6 | Needs a person |
+| 4 | Auth and team: magic link, server-side sessions, roles | Owner invites an agent; agent can't open billing; removing them closes their session at once | 5 | First code |
+| 5 | Knowledge: items, FAQs, hours, policies, CSV import | Upload a price list; edit an item | 5 to 6 | First code |
+| 6 | Web chat widget and live inbox | A message on a test site reaches the inbox in about a second, both ways, on two phones | 6 | First code |
+| 7 | Agent runtime: ingest, debounce, journaled turn, commit fence, Answers skill, grounding check | Three quick messages get one correct reply within the latency target; killing the Worker mid-turn causes no duplicate reply; a staff reply during a turn cancels the agent's draft | 6 to 7 | First code |
+| 8 | Booking skill: staff, resources, slots, holds, two-step button confirmation, change and cancel, confirmation and reminder templates | 20 simultaneous attempts on one slot give exactly one booking; a booking cannot be created without the customer's button tap; a reminder goes out 24 hours before | 7 to 8 | First code (reminder template parameters must be fixed first, see TAKEOVER) |
+| 9 | Handover, modes, echo handling, auto-resume | "I want a person" alerts staff within 10 seconds; an owner reply from the phone app pauses the agent; an auto-greeting does not | 8 | First code |
+| 10 | Simulator and platform eval runner | Owner chats with their own agent before connecting WhatsApp; a failing platform test set blocks a release | 8 | First code; 118 eval cases never run live |
+| 19 | Own-app connection mode (architecture 6.2) | A pilot business connects its real number with its own Meta app and a forged webhook for that channel is rejected | 7 to 8, only if Stage 0 confirms it works | None |
+| 25 | Inbox essentials: assign, internal notes, labels, quick replies, snooze, after-hours setting, push alerts, AI badge | Two staff share the inbox on phones without answering the same chat twice; an alert arrives when a chat needs a person | 8 to 9 | None |
+| 11 | Pilot hardening: opt-out, payment-method check, 800-free-message alert, connection health, basic report, minimal operator page | A pilot's day-25 numbers come from the product, not a spreadsheet | 9 to 11 | Partly |
+| 12 | Web-to-WhatsApp linking by one-time code; verified versus unverified contacts | A web visitor cannot see or change a booking until they prove the number | 10 | First code |
+| 24 | Contacts: list, search, tags, notes, custom fields, history, CSV import and export, merge, saved filters | An owner finds a customer by name, sees their chats, bookings and leads, and imports 200 contacts from a file | 10 to 12 | None |
+| 13 | Lead capture skill and leads view, `request_phone` for username users | A lead with all required fields reaches the owner in the app and on WhatsApp | 12 to 13 | First code |
+| 20 | Lead pipeline board | A lead moves from new to won on a phone and the report shows leads by stage | 12 to 13 | None |
+
+**Block A (weeks 15 to 26): what a paying salon or agent needs**
+
+| WP | Name | Done when | Code |
 |---|---|---|---|
-| 1 | Skeleton: Worker, Control D1, TenantDO, CI, staging, content-free turn events | Create a tenant and see an empty inbox on staging | 3 |
-| 2 | **Meta slice**: webhook with R2 journal, send a message, create a template, Embedded Signup with Meta-verified binding, token vault | Your own number receives and answers a fixed reply; a second test business connects through Embedded Signup; a replayed webhook causes no duplicate | 3 to 5 |
-| 3 | **App Review submission**: screencasts, privacy policy, permissions (messaging, management, and the events permission for later ad conversions) | Submitted to Meta | 5 to 6 |
-| 4 | Auth and team: magic link, server-side sessions, roles | Owner invites an agent; agent can't open billing; removing them closes their session at once | 5 |
-| 5 | Knowledge: items, FAQs, hours, policies, CSV import | Upload a price list; edit an item | 5 to 6 |
-| 6 | Web chat widget and live inbox | A message on a test site reaches the inbox in about a second, both ways, on two phones | 6 |
-| 7 | Agent runtime: ingest, debounce, journaled turn, commit fence, Answers skill, grounding check | Three quick messages get one correct reply within the latency target; killing the Worker mid-turn causes no duplicate reply; a staff reply during a turn cancels the agent's draft | 6 to 7 |
-| 8 | Booking skill: staff, resources, slots, holds, two-step button confirmation, change and cancel, confirmation and reminder templates | 20 simultaneous attempts on one slot give exactly one booking; a booking cannot be created without the customer's button tap; a reminder goes out 24 hours before | 7 to 8 |
-| 9 | Handover, modes, echo handling, auto-resume | "I want a person" alerts staff within 10 seconds; an owner reply from the phone app pauses the agent; an auto-greeting does not | 8 |
-| 10 | Simulator and platform eval runner | Owner chats with their own agent before connecting WhatsApp; a failing platform test set blocks a release | 8 |
-| 11 | Pilot hardening: opt-out, payment-method check, 800-free-message alert, connection health, basic report (chats, bookings, leads, handovers), minimal operator page | A pilot's day-25 numbers come from the product, not a spreadsheet | 9 to 11 |
-| 12 | Web-to-WhatsApp linking by one-time code; verified versus unverified contacts | A web visitor cannot see or change a booking until they prove the number | 10 |
-| 13 | Lead capture skill and leads view, `request_phone` for username users | A lead with all required fields reaches the owner in the app and on WhatsApp | 12 to 13 |
-| 14 | Industry templates; price-list import from photo or link with owner approval | A new salon tenant is ready to test in 10 minutes | 15 to 16 |
-| 15 | Billing and limits: plans, trial, usage caps, dunning, non-payment pause | A stranger signs up, connects and pays without talking to you | 16 to 18 |
-| 16 | Self-serve onboarding: pre-checks, coexistence checklist, help articles in English and Arabic | A stranger connects a number with no call | 18 to 20 |
-| 17 | Ad source report: Click-to-WhatsApp referral stored and shown per booking and lead | Report shows bookings per ad | 20 |
-| 18 | Restore drill, tenant deletion, export, migration walk | A demo tenant is restored and reconciled from the runbook | 21 to 22 |
+| 14 | Industry templates; price-list import from photo or link with owner approval | A new salon tenant is ready to test in 10 minutes | First code, import not wired |
+| 15 | Billing and limits: plans, trial, usage caps, dunning, non-payment pause | A stranger signs up, connects and pays without talking to you | Partly (provider is a stub) |
+| 16 | Self-serve onboarding: pre-checks, coexistence checklist, plain-language Meta errors, help articles in English and Arabic | A stranger connects a number with no call | Partly |
+| 17 | Ad source report: Click-to-WhatsApp referral stored and shown per booking and lead | Report shows bookings per ad | None |
+| 29 | Dashboard and customer rating | The day-25 pilot call uses only this screen | None |
+| 26 | Growth tools: WhatsApp link, QR code and chat button, each with a source tag | A QR on the shop door opens a chat and the report shows chats from "door QR" | None |
+| 28 | Knowledge from a website | A salon's site becomes 10 approved FAQs in five minutes | Partly (`src/setup`) |
+| 32 | Two-factor login, data export, audit log view | An owner turns on an authenticator app; export arrives as a file | None |
+| 18 | Restore drill, tenant deletion, export, migration walk | A demo tenant is restored and reconciled from the runbook | None |
 
-**Added 13 Dec 2026 (architecture section 14):**
+**Block B (weeks 27 to 37): stronger booking and lead capture**
 
-| WP | Name | Done when | When |
+| WP | Name | Done when | Code |
 |---|---|---|---|
-| 19 | Own-app connection mode | A pilot business connects its real number with its own Meta app and a forged webhook for that channel is rejected | Before pilots (weeks 7 to 8), if Stage 0 confirms it works |
-| 20 | Lead pipeline board | A lead moves from new to won on a phone and the report shows leads by stage | With lead capture (weeks 12 to 13) |
-| 21 | Public API keys and outbound webhooks | A revoked key stops working at once; a booking fires a signed webhook | P0, weeks 38 to 47 |
-| 22 | Agency accounts and white label | An agency creates two client businesses, sees both, and neither client can see the other | P0, weeks 38 to 47 |
-| 23 | MCP server over the public API | Claude lists today's bookings read-only; a write needs opt-in and confirm | P0, weeks 38 to 47, after WP 21 |
+| 30 | Deposits and payment links in chat | A booking is confirmed only after the provider's signed webhook reports the deposit paid | None |
+| 36 | Google Calendar sync, both ways | A booking appears in the staff member's Google Calendar and a busy event there blocks the slot | None |
+| 35 | Voice notes in | A customer's Arabic voice note gets a correct text reply; the transcript shows in the inbox | None |
+| 27 | AI help for staff: suggest a reply, summarise, translate | A staff member answers an Arabic chat with a suggested reply they edited | None |
+| 33 | WhatsApp native forms | A lead form is completed inside WhatsApp in one screen | None |
+| 37 | Conversion events to Meta | A booking that came from an ad shows as a conversion in Meta Events Manager | None |
+| 44 | Round-robin assignment and a calendar per location | Two branches of one salon each show their own slots; new chats rotate between two staff | None |
 
-Bring-your-own AI key is deferred until a customer asks (architecture 14.5).
+**Block C (weeks 38 to 47): new channels and everything others plug into**
 
-**Added 14 Dec 2026 after checking six competitors (`docs/03-feature-map.md`, architecture section 15):**
-
-| WP | Name | Done when | When |
+| WP | Name | Done when | Code |
 |---|---|---|---|
-| 24 | Contacts: list, search, tags, notes, custom fields, history, CSV import and export, merge, saved filters | An owner finds a customer by name, sees their chats, bookings and leads, and imports 200 contacts from a file | Before pilots end (weeks 10 to 12) |
-| 25 | Inbox essentials: assign to a teammate, internal notes, labels, quick replies, snooze, after-hours setting, push alerts | Two staff share the inbox on phones without answering the same chat twice; an alert arrives when a chat needs a person | Before pilots start (weeks 8 to 9) |
-| 26 | Growth tools: WhatsApp link, QR code and chat button, each with a source tag | A QR on the shop door opens a chat and the report shows chats from "door QR" | P0, weeks 15 to 26 |
-| 28 | Knowledge from a website: crawl the business's own pages into FAQ drafts the owner approves | A salon's site becomes 10 approved FAQs in five minutes | P0, weeks 15 to 26 |
-| 29 | Dashboard and customer rating: chats, response time, AI resolution rate, bookings, no-shows, leads by source, rating after a chat | The day-25 pilot call uses only this screen | P0, weeks 15 to 26 (extends WP 17) |
-| 32 | Two-factor login for owners, data export, audit log view | An owner turns on an authenticator app; export arrives as a file | P0, weeks 15 to 26 |
-| 27 | AI help for staff: suggest a reply, summarise, translate | A staff member answers an Arabic chat with a suggested reply they edited | P0, weeks 27 to 37 |
-| 30 | Deposits and payment links in chat | A booking is confirmed only after a deposit is paid, where the owner requires one | P0, weeks 27 to 37 |
-| 33 | WhatsApp native forms for lead capture and booking | A lead form is completed inside WhatsApp in one screen | P0, weeks 27 to 37 |
-| 31 | Instagram DMs and Messenger as channels | An Instagram DM is answered by the same agent and appears in the same inbox | P0, weeks 38 to 47. The Instagram and Messenger permissions go into the App Review submission |
+| 31 | Instagram DMs and Messenger | An Instagram DM is answered by the same agent, appears in the same inbox, and cannot read a booking made on WhatsApp | None |
+| 21 | Public API keys and outbound webhooks | A revoked key stops working at once; a booking fires a signed webhook; a webhook URL pointing at a private address is refused | None |
+| 23 | MCP server over the public API | Claude lists today's bookings read-only; a write needs opt-in and confirm | None |
+| 22 | Agency accounts and white label | An agency creates two client businesses, sees both, and neither client can see the other | None |
+| 41 | Custom actions | An owner adds an order-lookup action by settings only, on a host they verified, and the agent uses it | None |
 
-**Added 14 Dec 2026, product suggestions for online shops (architecture 15.1):**
+**Block D (weeks 48 to 62): online shops, campaigns, flows**
 
-| WP | Name | Done when | When |
+| WP | Name | Done when | Code |
 |---|---|---|---|
-| 34 | Product advisor skill: read-only catalog sync (Shopify, Google Merchant Center feed, Meta catalog, CSV) and a `recommend_products` tool that returns product cards with image, price, stock and a link to the product or cart | "A gift under 200 AED for my mother" returns three in-stock products with correct prices on WhatsApp and on the website chat, and each click is counted | P0, weeks 48 to 62, tested first with CatalogBadge shops; it is the first part of the catalog and orders skill (WP 38) |
+| 34 | Product advisor: catalog sync and `recommend_products` with product cards | "A gift under 200 AED for my mother" returns three in-stock products with correct prices on WhatsApp and on the website, and each click is counted | None |
+| 38 | Catalog, cart and orders, with Shopify | A customer builds a cart in chat, pays on the shop's checkout, and gets the order confirmation in WhatsApp only after the shop's webhook | None |
+| 40 | Order status | "Where is my order?" from a verified number returns the right status and nothing for anyone else | None |
+| 39 | Quotes | The agent collects the job details and the owner sends a priced quote the customer accepts by button | None |
+| 42 | Broadcasts, follow-up campaigns, review requests, template manager | A campaign goes only to opted-in contacts, shows its Meta cost before sending, resumes after an interruption without double sending, and an opt-out is honoured at once | None |
+| 43 | Visual flow builder | An owner builds a three-step flow with a condition on a phone-sized screen; it runs once per trigger and the agent stays silent while it runs | None |
 
-**Moved into launch scope on 14 Dec 2026 (they were "after 5 paying" or "after 20 paying"; architecture section 16):**
+**Weeks 63 to 64:** full regression, evals for every skill in English and Arabic, security sweep across all routes, launch.
 
-| WP | Name | Done when | When |
-|---|---|---|---|
-| 35 | Voice notes in: transcribe, then answer as text | A customer's Arabic voice note gets a correct text reply; the transcript shows in the inbox | P0, weeks 27 to 37 |
-| 36 | Google Calendar sync, both ways | A booking appears in the staff member's Google Calendar and a busy event there blocks the slot | P0, weeks 27 to 37. Google's OAuth verification starts in week 15 |
-| 37 | Conversion events to Meta (bookings and leads from Click-to-WhatsApp ads) | A booking that came from an ad shows as a conversion in Meta Events Manager | P0, weeks 27 to 37. Needs the events permission and Marketing API access |
-| 44 | Round-robin assignment and a calendar per location | Two branches of one salon each show their own slots; new chats rotate between two staff | P0, weeks 27 to 37 |
-| 41 | Custom actions: call the customer's own system (notify and lookup) | An owner adds an order-lookup action by settings only and the agent uses it | P0, weeks 38 to 47 |
-| 38 | Catalog, cart and orders, with Shopify abandoned-cart and order notices | A customer builds a cart in chat, pays on the shop's checkout, and gets the order confirmation in WhatsApp | P0, weeks 48 to 62 |
-| 40 | Order status | "Where is my order?" from a verified number returns the right status and nothing for anyone else | P0, weeks 48 to 62 |
-| 39 | Quotes | The agent collects the job details and the owner sends a priced quote the customer accepts by button | P0, weeks 48 to 62 |
-| 42 | Broadcasts, follow-up campaigns, review requests and a template manager, opt-in only | A campaign goes only to opted-in contacts, shows its Meta cost before sending, and an opt-out is honoured at once | P0, weeks 48 to 62 |
-| 43 | Visual flow builder | An owner builds a three-step flow with a condition on a phone-sized screen and it runs once per trigger | P0, weeks 48 to 62 |
-
-**Build order for P0** (one row = one block of work at 20 hours a week):
-
-| Weeks | Work packages | Why this order |
-|---|---|---|
-| 15 to 26 | 13 to 18, 20, 26, 28, 29, 32 | What a paying salon or agent needs first: leads, templates, billing, reports, security |
-| 27 to 37 | 30, 36, 35, 27, 33, 37, 44 | Makes booking and lead capture stronger for the first two industries |
-| 38 to 47 | 31, 21, 23, 22, 41 | New channels and everything other software or an agency plugs into |
-| 48 to 62 | 34, 38, 40, 39, 42, 43 | Online shops, campaigns and the flow builder: the largest and riskiest block |
-| 63 to 64 | Full regression, evals for every skill in English and Arabic, launch | |
-
-**Effect on dates.** The 18 work packages that moved add about 36 weeks of build at 20 hours a week (my estimate, package by package; none has been started). Public launch moves from about week 26 to **about week 64, roughly 15 months from the start**. At 40 hours a week it is about 8 months. More parallel coding sessions shorten the coding but not your review, the phone testing, or the outside approvals below.
+**Dates.** Blocks B, C and D are about 36 weeks of build at 20 hours a week (my estimate, package by package). Public launch is **about week 64, roughly 15 months from the start**; at 40 hours a week about 8 months. More parallel coding sessions shorten the coding but not your review, the phone testing, or the outside approvals below. Treat the dates of blocks C and D as plus or minus 30%.
 
 **Outside approvals to start early, because they cannot be hurried:**
-- Meta App Review: add the Instagram, Messenger and events permissions to the submission. A wider request is reviewed more slowly and is more likely to be sent back, so submit WhatsApp first if Meta allows a second submission.
-- Google OAuth verification for the Calendar scope (weeks): start in week 15.
-- A payment provider for deposits in each launch country: start in week 15.
-- Shopify app review if the product advisor is listed as a public app.
+- Meta business verification and App Review for WhatsApp: week 1 and week 6. **Instagram, Messenger and events permissions go in a second submission** after WhatsApp passes, so a wider request cannot delay the pilots (architecture open question 11).
+- Google OAuth verification for the Calendar scope: start in week 15.
+- A payment provider for deposits in each launch country: choose in week 15 (open question 10).
+- Shopify app distribution and data approval: start in week 38 (open question 12).
 
-**Risk Shadab accepted with this decision, and how the plan limits it.** Nobody outside the pilots can buy for about 15 months, and the catalog, campaign and flow-builder block is built before any online shop has asked for it. The pilots and the two early kill criteria (section 10) still run on the core in weeks 1 to 14, so the idea is tested before the long build. A checkpoint at week 26 is added to the kill criteria.
+**Risk Shadab accepted with the all-features decision, and how the plan limits it.** Nobody outside the pilots can buy for about 15 months, and block D is built before any online shop has asked for it. The pilots and the two early kill criteria (section 10) still run on the core in weeks 1 to 14, paying early-access pilots give revenue and feedback during the build, and a checkpoint at the end of each block (weeks 26, 37, 47) asks one question: are at least 3 pilots still paying and using it? If not, stop and decide again before the next block.
 
-**Cut from version 1 after review:** per-conversation objects, extra queues, coexistence history sync, push notifications, an AI gateway, a second LLM provider, per-tenant evals that block publishing, a full operator console. The first 10 customers are onboarded by hand.
+**Still cut:** per-conversation objects, extra queues, coexistence history sync, an AI gateway, a second LLM provider, per-tenant evals that block publishing, a full operator console, native mobile apps, and everything marked "Skip" in the feature map. The first 10 customers are onboarded by hand.
 
 ## 4. Engineering rules (go into the repo's CLAUDE.md)
 
@@ -179,7 +173,7 @@ Release rule: nothing ships to production with a failing platform eval or cross-
 
 **Pilots (weeks 9 to 14)**
 - 5 pilots, 30 days free, price agreed up front, onboarded by you in person.
-- **WhatsApp for pilots depends on Meta.** In order of preference: (a) App Review has passed and they connect through Embedded Signup; (b) Meta confirms pilots can be added as app testers; (b2) the pilot connects through its **own Meta app** (architecture 14.1), which may need no review on our side; test this first in Stage 0; (c) the pilot runs web chat plus a "Chat on WhatsApp" link to a new number you register for them under your own account, clearly temporary. Decide per pilot; do not promise WhatsApp on their main number before (a) or (b) is real.
+- **WhatsApp for pilots depends on Meta.** In order of preference: (a) App Review has passed and they connect through Embedded Signup; (b) Meta confirms pilots can be added as app testers; (b2) the pilot connects through its **own Meta app** (architecture 6.2), which may need no review on our side; test this first in Stage 0; (c) the pilot runs web chat plus a "Chat on WhatsApp" link to a new number you register for them under your own account, clearly temporary. Decide per pilot; do not promise WhatsApp on their main number before (a) or (b) is real.
 - Before connecting: coexistence checklist (greeting and away messages off, Meta's own agent off, broadcast lists will stop, open the phone app at least every two weeks) and a payment method on their WhatsApp account.
 - Weekly 15-minute check-in; day-25 conversion call with numbers from the basic report.
 - A small Click-to-WhatsApp ad per pilot (AED 300 to 500 of their budget) once WhatsApp is live, to show bookings per ad.
@@ -199,9 +193,9 @@ Release rule: nothing ships to production with a failing platform eval or cross-
 |---|---|---|
 | In person, one Dubai area | Stages 0 to 3 | Demo on your phone with their own price list |
 | TagSure and CatalogBadge customers | Stage 2 onward | "Your ads now turn into bookings on WhatsApp" |
-| Click-to-WhatsApp ads for the product itself | Stage 3 | The ad opens a chat with our own agent, which books a demo |
+| Click-to-WhatsApp ads for the product itself | From public launch | The ad opens a chat with our own agent, which books a demo |
 | SEO by industry and country | Stage 3 onward | "WhatsApp booking for salons", "Meta Business Agent alternative", in English, Arabic, Spanish, Portuguese |
-| Agencies and resellers | From the end of Stage 3 | Agency plan with white label (WP 22); 20 to 30% recurring or volume pricing |
+| Agencies and resellers | Recruit during block C (WP 22), sell from public launch | Agency plan with white label (WP 22); 20 to 30% recurring or volume pricing |
 | Meta partner directory | After Tech Provider approval | Free inbound |
 | Done-for-you setup ($149 to $399) | From stage 2 | Cash early and learning about new industries |
 
@@ -228,7 +222,8 @@ Global rollout after the UAE: UK and Europe, then Brazil and Mexico. India only 
 | Meta test and pilot message fees | under $30 a month |
 | Legal: templates, plus one hour of advice on data terms | $0 to $500 |
 | Claude Code | existing subscription |
-| **Total over about 5 months** | **about $400 to $1,200** |
+| **Total to first paying pilot (about 4 months)** | **about $400 to $1,200** |
+| **Total to public launch (about 15 months)**, same monthly items plus test accounts at a payment provider, Shopify and Google | **about $1,300 to $2,800** |
 
 **What a customer pays Meta (say this in every sales conversation).** A busy salon with 30 chats a day has about 900 conversations a month. At 4 to 6 agent messages each that is 3,600 to 5,400 service messages; the first 1,000 are free. In the UAE the rest costs about **$40 to $70 a month**, on top of our plan. Chats that start from a Click-to-WhatsApp ad are free for 72 hours. Buttons and one-reply-per-turn bring the count down; the usage page shows it live. A business with 10 chats a day pays Meta roughly $3 to $13. This makes the real price for the busiest customers closer to $110 to $180 a month, which is still under a part-time receptionist but must not be a surprise.
 
@@ -238,7 +233,7 @@ Global rollout after the UAE: UK and Europe, then Brazil and Mexico. India only 
 1. Stage 0: fewer than 3 of 10 owners would pay, or most say Meta's free agent is enough: park.
 2. Stage 2: fewer than 3 of 5 pilots agree a price: change industry once, then park.
 3. Stage 2: Meta fees are the reason pilots refuse: test a lower-message design or web-chat-first positioning once, then park.
-4. Week 26 checkpoint (added with the all-features decision): fewer than 3 pilots paying, or the hours spent are far behind plan: stop adding features and decide again before starting the next block.
+4. Block checkpoints at weeks 26, 37 and 47 (added with the all-features decision): fewer than 3 pilots paying and using it, or the hours spent are far behind plan: stop adding features and decide again before starting the next block.
 5. Six months after public launch: under 25 paying, or monthly churn above 8%, or support above 1 hour per customer a month: hold and rethink.
 
 ## 11. Main risks
@@ -248,11 +243,11 @@ Global rollout after the UAE: UK and Europe, then Brazil and Mexico. India only 
 | Meta's free agent gains calendars and web chat | Lead with outcomes and bookings-per-ad proof; stay close to two industries |
 | App Review or business verification is slow or rejected | Start in week 1; submit by week 6; pilots can run on web chat; fallback (c) in section 7 |
 | Meta message fees make the total price too high for busy customers | Honest calculator, buttons, one reply per turn, ad-window chats are free; kill criterion 3 |
-| All features before launch: about 15 months with no public sales | Paying early-access pilots from week 14, week 26 checkpoint, build order puts the proven industries first |
+| All features before launch: about 15 months with no public sales | Paying early-access pilots from week 14, a checkpoint after each block, build order puts the proven industries first |
 | Four products, one person | This plan pauses, not TagSure, if hours run out; 10 hours a week doubles the dates |
 | Agent makes a costly mistake | Grounding check, button confirmation, evals, first-week review, handover |
 | Owner's number disconnects or loses features under coexistence | Checklist before connecting, health alerts, reconnect flow |
-| Support load | Hand-onboard the first 10, then self-serve is a Stage 3 gate; no per-tenant code |
+| Support load | Hand-onboard the first 10, then self-serve is a launch gate; no per-tenant code |
 | Data incident | Per-tenant databases, encrypted tokens, no content in logs, support grants, runbook |
 
 ## 12. Decisions needed from Shadab
