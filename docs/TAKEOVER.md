@@ -151,6 +151,6 @@ A new session read the documents and the code before starting. No code was chang
 | suppression | Plain SHA-256 of the user id | HMAC under a per-tenant key (6.1) | 9 |
 | outbox ids | Already random (`newId`) | Random | Done |
 | grounding (`src/agent/grounding.ts`) | Rejects any time the customer typed | Accept a customer-typed date or time when a slot search for that date ran in the turn (5.4) | **New: add to WP 7** |
-| health rule | Not built | Hand over on the customer's own health only, answer price-list questions (5.4) | **New: add to WP 7, with eval cases** |
+| health rule | No platform rule; only per-template handover topics (tutor and fitness template in `src/domain/templates`) | Hand over on the customer's own health only, answer price-list questions (5.4) | **New: add to WP 7, with eval cases** |
 
 When this work starts, each fix is tests first and goes in the pull request of its work package (plan section 3).
