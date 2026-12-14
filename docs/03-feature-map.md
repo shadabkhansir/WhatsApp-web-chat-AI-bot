@@ -28,8 +28,8 @@ Status: **Built** (in the repo, tested, not yet deployed), **Planned** (already 
 | WhatsApp, official API | All | Built |
 | Website chat widget | Wati, Gallabox, Tidio, respond.io | Built |
 | Website to WhatsApp handover | Few | Built (one-time code) |
-| Instagram DMs and comments, Messenger | Wati, Interakt, Gallabox, Manychat, respond.io | **New (WP 31)**, after 20 paying, earlier if Stage 0 owners ask. Salons live on Instagram, so this is the first extra channel |
-| WhatsApp voice notes in | Several | Planned (after 5 paying) |
+| Instagram DMs and comments, Messenger | Wati, Interakt, Gallabox, Manychat, respond.io | **New (WP 31)**, launch scope. Salons live on Instagram, so this is the first extra channel |
+| WhatsApp voice notes in | Several | Planned, launch scope (WP 35) |
 | Calls and voice AI | Wati, Gallabox, respond.io, Tidio | Skip: per-minute costs, a different product |
 | Email, SMS, Telegram, TikTok, RCS | Wati, respond.io, Manychat | Skip: not where small appointment businesses lose customers |
 
@@ -39,7 +39,7 @@ Status: **Built** (in the repo, tested, not yet deployed), **Planned** (already 
 |---|---|---|
 | Shared inbox, take over, hand back to AI | All | Built |
 | Roles (owner, agent, viewer), invites | All | Built |
-| Assign a chat to a teammate, round robin | All | **New (WP 25)**: manual assign now, auto-assign later |
+| Assign a chat to a teammate, round robin | All | **New (WP 25)**: manual assign in WP 25, round robin in WP 44 |
 | Internal notes, labels, quick replies, snooze and reminders | All | **New (WP 25)** |
 | Business hours and away behaviour | All | **New (WP 25)**: hours exist for booking; the agent's after-hours wording and staff alerts need a setting |
 | Installable phone app with push alerts | respond.io, Manychat, Wati | Partly built (installable web app). Push alerts: **New (WP 25)** |
@@ -77,35 +77,35 @@ Status: **Built** (in the repo, tested, not yet deployed), **Planned** (already 
 | Feature | Offered by | Our status |
 |---|---|---|
 | Appointment booking inside chat | Gallabox (top tier); respond.io through Calendly or Cal.com | Built: staff, services, resources, reminders, change and cancel |
-| Google Calendar sync | respond.io | Planned (after 5 paying) |
+| Google Calendar sync | respond.io | Planned, launch scope (WP 36) |
 | Deposit or payment link in chat | Interakt, Gallabox, Wati | **New (WP 30)**: a deposit is the strongest fix for no-shows |
 | WhatsApp native forms (Flows) | Interakt, Gallabox, Wati | **New (WP 33)** for lead capture and booking |
 | Product suggestions from the catalog | Tidio, Interakt, Wati, Meta Business Agent | Partly built (text answers from the item list). Product advisor with cards, stock and filters: **New (WP 34)** |
-| Catalog, cart, checkout, order updates | Interakt, Wati, Gallabox | Planned (after 20 paying) |
-| Shopify: abandoned cart, order notices | Interakt, Wati | Planned with catalog; natural cross-sell with CatalogBadge |
+| Catalog, cart, checkout, order updates | Interakt, Wati, Gallabox | Planned, launch scope (WP 38, order status WP 40, quotes WP 39) |
+| Shopify: abandoned cart, order notices | Interakt, Wati | Planned with catalog (WP 38); natural cross-sell with CatalogBadge |
 
 ### Marketing and growth
 
 | Feature | Offered by | Our status |
 |---|---|---|
-| Broadcasts and drip campaigns | All | Planned (after 20 paying, opt-in only) |
-| Template manager | All | Partly built (two utility templates). Full manager comes with broadcasts |
+| Broadcasts and drip campaigns | All | Planned, launch scope (WP 42, opt-in only) |
+| Template manager | All | Partly built (two utility templates). Full manager comes with broadcasts (WP 42) |
 | Opt-out handling | Interakt, Wati | Built |
 | Click-to-WhatsApp ad source on each chat | Gallabox, Wati | Built (stored). Report: planned (WP 17) |
-| Send conversions back to Meta | Wati Pro, Gallabox Essential, Interakt | Planned (after 5 paying) |
+| Send conversions back to Meta | Wati Pro, Gallabox Essential, Interakt | Planned, launch scope (WP 37) |
 | WhatsApp links, QR codes, chat buttons | respond.io, Wati | **New (WP 26)**: a QR for the shop door and a link for Instagram bio, each with a source tag |
-| Review requests after a visit | Few | Planned with broadcasts (it is a marketing template) |
+| Review requests after a visit | Few | Planned with broadcasts (WP 42; it is a marketing template) |
 
 ### Automation and integrations
 
 | Feature | Offered by | Our status |
 |---|---|---|
-| Visual flow builder | All | Planned (after 20 paying). Our skills and rules cover the common cases |
+| Visual flow builder | All | Planned, launch scope (WP 43). Our skills and rules cover the common cases |
 | Welcome and away messages, keyword rules | All | Covered by the agent; no separate builder |
 | Public API and webhooks | All (often higher tiers) | Planned (WP 21) |
 | MCP server | respond.io, Tidio, wacrm | Planned (WP 23) |
 | Zapier, Make, n8n | respond.io | Reachable through WP 21 webhooks; native apps later |
-| Custom actions (call the customer's own system) | Tidio, Wati, respond.io | Planned (after 20 paying) |
+| Custom actions (call the customer's own system) | Tidio, Wati, respond.io | Planned, launch scope (WP 41) |
 
 ### Reports
 
@@ -124,13 +124,13 @@ Status: **Built** (in the repo, tested, not yet deployed), **Planned** (already 
 | Two-factor login for owners | respond.io | **New (WP 32)**, before selling to strangers |
 | Data export, audit log view | respond.io, Tidio | **New (WP 32)**; deletion is built |
 | Agency and white label, remove branding | Tidio ($20 add-on), Wati partners | Planned (WP 22) |
-| Several numbers or locations | All (add-on) | Partly built (Pro allows 2 numbers). Multi-location calendar: later |
+| Several numbers or locations | All (add-on) | Partly built (Pro allows 2 numbers). Multi-location calendar: WP 44 |
 | SSO, IP allow-list, HIPAA | Enterprise tiers | Skip |
 | Done-for-you onboarding | Wati, respond.io, Gallabox | Planned (setup service $149 to $399) |
 
 ## What changes in the plan
 
-Ten new work packages, 24 to 33, are in `docs/02-master-plan.md`. Two move ahead of pilots because a pilot owner uses them on day one: **inbox essentials (WP 25)** and **contacts (WP 24)**. The rest are placed by what they earn: growth tools and two-factor login before public launch, deposits and staff AI help after 5 paying customers, Instagram after 20 unless Stage 0 says otherwise.
+**Decision 14 Dec 2026 (Shadab): every gap is launch scope (P0).** The product opens to the public only with the whole list above built, except the rows marked "Skip". Work packages 19 to 44 are in `docs/02-master-plan.md` section 3 with the build order. Pilots still start in week 9 on the core. Public launch moves from about week 26 to about week 64 at 20 hours a week.
 
 ## What we will not chase
 

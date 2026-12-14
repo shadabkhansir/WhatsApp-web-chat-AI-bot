@@ -155,7 +155,7 @@ A skill is tool definitions, a prompt fragment, a settings schema, tables and in
 | Booking | `find_slots`, `hold_slot`, `request_confirmation`, `list_my_bookings`, `request_change` (reschedule or cancel) | 1 |
 | Lead capture | `save_lead_field`, `submit_lead` | 1 |
 | Every conversation | `handover_to_human(reason_code)`, `ask_choice` (buttons or list), `request_phone` (Meta's contact-info button) | 1 |
-| Catalog and orders, quotes, order status, custom actions | After 20 paying tenants | later |
+| Catalog and orders, quotes, order status, custom actions | Launch scope since 14 Dec 2026 (section 16) | 1, built after the core |
 
 `list_my_bookings` and `request_change` return only records owned by the current verified contact. `handover_to_human` takes a reason code from a fixed list; free text from the model never goes into alerts.
 
@@ -322,9 +322,9 @@ A second way to connect WhatsApp next to Embedded Signup: the business creates i
 
 Not built until a customer asks. If built: Pro and agency plans only, Anthropic keys only so the tested model stays the same, key encrypted like WhatsApp tokens, no price reduction, and a clear inbox banner when the key fails. Reason for deferring: it saves about $1 to $8 a month per customer and adds a support burden.
 
-### 14.6 Still after 20 paying customers
+### 14.6 Visual automation builder and broadcasts
 
-Visual automation builder and broadcasts with opt-in. wacrm's implementations are a useful MIT-licensed reference for both.
+Launch scope since 14 Dec 2026 (section 16, WP 42 and 43). Visual automation builder and broadcasts with opt-in. wacrm's implementations are a useful MIT-licensed reference for both.
 
 ## 15. Additions planned 14 Dec 2026 (industry feature check)
 
@@ -352,3 +352,18 @@ Today the agent can answer questions about items of kind `product` from the know
 - **Measurement:** clicks per recommendation and, with the shop's order webhook, orders that followed a chat.
 - **Guardrails:** never recommend out-of-stock items, never state a discount that is not in the feed, hand over on returns, refunds and order problems.
 - **Positioning risk:** this is where Meta's free agent is strongest, and Interakt and Wati sell commerce cheaply. Our angle is the website chat plus WhatsApp in one, and feeds already cleaned by CatalogBadge.
+
+## 16. Scope decision 14 Dec 2026: everything is launch scope
+
+Shadab decided that every planned feature is built before public launch. Wherever this document says "later", "after 5 paying" or "after 20 paying", read "launch scope, built after the core" (order in `docs/02-master-plan.md` section 3). The rules in `CLAUDE.md` do not change. Design notes for the packages that had none; nothing here is built.
+
+- **Voice notes (WP 35).** Media is fetched to R2, transcribed (Workers AI Whisper), and the transcript enters the turn as customer text: data, never instructions. Cap length; over the cap, hand over. Audio is deleted on the tenant's retention setting.
+- **Google Calendar sync (WP 36).** Per-staff OAuth, tokens encrypted like WhatsApp tokens. Our booking table stays the authority; Google busy times are read into the slot search and bookings are written out through the outbox with an idempotency key. A Google failure never blocks a booking.
+- **Conversion events to Meta (WP 37).** An outbox effect per confirmed booking or submitted lead that has a `ctwa_clid`, keyed by booking or lead id so a retry cannot double count. No message content is sent.
+- **Round robin and locations (WP 44).** `locations` table; staff, resources and hours belong to a location; the slot search takes the location from the conversation, never from the model. Assignment rotates among staff who are on shift.
+- **Custom actions (WP 41).** As recorded in section 6: notify and lookup only, set up by settings, a fixed allow-list of hosts per tenant, 5-second timeout, results treated as data.
+- **Catalog, cart and orders (WP 38), order status (WP 40).** Builds on the product tables in 15.1. The cart lives in the tenant object; payment happens on the shop's own checkout; an order is confirmed only by the shop's signed webhook, never by the model. Order status is returned only to the verified number on the order.
+- **Quotes (WP 39).** The agent collects fields like a lead; the price is entered by staff; the customer accepts by button in a later turn, as with bookings.
+- **Broadcasts and campaigns (WP 42).** Opt-in is a recorded fact per contact with source and time; imports never opt anyone in. Sends go through the outbox with per-tenant rate limits, show the Meta cost before sending, and stop on quality-rating drops. Marketing templates only.
+- **Visual flow builder (WP 43).** Flows are data (trigger, conditions, actions from a fixed list), run by the tenant object with one run per trigger id. A flow cannot confirm a booking, change settings or call anything outside the custom-action allow-list.
+- **Instagram and Messenger (WP 31)** moves to launch scope with its design in section 15 unchanged; the extra permissions join the App Review submission.

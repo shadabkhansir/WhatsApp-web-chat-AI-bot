@@ -91,3 +91,7 @@ Four features were added to the plan and none is built: own-app WhatsApp connect
 ## Update: 14 Dec 2026, industry feature check
 
 `docs/03-feature-map.md` compares us with Wati, respond.io, Interakt, Gallabox, Tidio, Manychat and wacrm. Ten work packages (24 to 33) were added to the master plan with design notes in architecture section 15. First of them to build: inbox essentials (WP 25) and contacts (WP 24), because pilot owners need them daily.
+
+## Update: 14 Dec 2026, all features are launch scope
+
+Shadab decided that every gap moves to P0 and the product goes live only with the full feature set. `docs/02-master-plan.md` section 3 now has work packages 13 to 44 in four build blocks (weeks 15 to 26, 27 to 37, 38 to 47, 48 to 62) and public launch at about week 64 at 20 hours a week. New packages: 34 (product advisor), 35 to 44 (voice notes, Google Calendar, conversions to Meta, catalog and orders, quotes, order status, custom actions, broadcasts, flow builder, round robin and locations). Design notes: `docs/01-architecture.md` sections 15.1 and 16. None of 19 to 44 is built. The six integration steps above still come first.
