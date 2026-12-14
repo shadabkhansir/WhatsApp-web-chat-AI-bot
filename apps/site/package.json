@@ -1,0 +1,11 @@
+{
+  "name": "site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:proof": "node build.mjs --proof",
+    "serve": "node build.mjs --serve",
+    "test": "node --test"
+  }
+}

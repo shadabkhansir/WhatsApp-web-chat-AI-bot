@@ -1,0 +1,72 @@
+// Edge Worker + one Durable Object class per tenant. Every id below marked PLACEHOLDER must be replaced with the
+// real resource id before the first deploy (wrangler d1 create / kv namespace create / r2 bucket create / queues create).
+// Secrets (never here): META_APP_SECRET, META_VERIFY_TOKEN, META_APP_ID, ANTHROPIC_API_KEY, SESSION_SECRET, TOKEN_KEY,
+// TURNSTILE_SECRET, RESEND_API_KEY, BILLING_WEBHOOK_SECRET, OPERATOR_TOKEN, OPERATOR_EMAILS (comma-separated allow-list for /op/*),
+// BILLING_PRICE_MAP (JSON: provider price id -> plan id), BILLING_CHECKOUT_URL
+//   -> `wrangler secret put <NAME> [--env staging]`; local: .dev.vars
+// TURNSTILE_SECRET unset = Turnstile is SKIPPED (local dev only; the Worker logs a turnstile_disabled alert). Always set it on deployed envs.
+// /op/* answers 500 until both OPERATOR_TOKEN and OPERATOR_EMAILS are set. /billing/webhook answers 500 without BILLING_WEBHOOK_SECRET.
+// Crons: "7 * * * *" hourly (usage roll-up, trial expiry, dunning, limits push); "17 3 * * *" daily (expired sessions and login tokens).
+//   worker.ts DAILY_CRON must match the daily expression.
+// Migrations: migrations/control/0001_init.sql, 0002_plans_billing.sql (`wrangler d1 migrations apply`).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wa-agent",
+  "main": "src/edge/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "limits": { "cpu_ms": 30000 },
+  // Application logs (content-free alerts) stay on; per-request invocation logs are off.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "assets": {
+    "directory": "apps/owner/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/webhook/*", "/widget/*", "/billing/*", "/op/*"]
+  },
+  "vars": {
+    "APP_ORIGIN": "https://PLACEHOLDER-app-origin.example",
+    "EMAIL_FROM": "PLACEHOLDER <login@PLACEHOLDER.example>"
+  },
+  "durable_objects": { "bindings": [{ "name": "TENANT", "class_name": "TenantDO" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TenantDO"] }],
+  "d1_databases": [
+    { "binding": "CONTROL_DB", "database_name": "wa-agent-control", "database_id": "PLACEHOLDER-d1-id-production", "migrations_dir": "migrations/control" }
+  ],
+  "r2_buckets": [{ "binding": "JOURNAL", "bucket_name": "wa-agent-journal" }],
+  "kv_namespaces": [{ "binding": "CACHE", "id": "PLACEHOLDER-kv-id-production" }],
+  "queues": {
+    "producers": [{ "binding": "RETRY_QUEUE", "queue": "wa-agent-retry" }],
+    "consumers": [
+      // max_retries is above the handler's own limit (5) so the handler parks and alerts first; the DLQ is the last resort.
+      { "queue": "wa-agent-retry", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 8, "dead_letter_queue": "wa-agent-retry-dlq" }
+    ]
+  },
+  "triggers": { "crons": ["7 * * * *", "17 3 * * *"] },
+
+  "env": {
+    "staging": {
+      "name": "wa-agent-staging",
+      "limits": { "cpu_ms": 30000 },
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+      "vars": {
+        "APP_ORIGIN": "https://PLACEHOLDER-staging-app-origin.example",
+        "EMAIL_FROM": "PLACEHOLDER <login@PLACEHOLDER.example>"
+      },
+      "durable_objects": { "bindings": [{ "name": "TENANT", "class_name": "TenantDO" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TenantDO"] }],
+      "d1_databases": [
+        { "binding": "CONTROL_DB", "database_name": "wa-agent-control-staging", "database_id": "PLACEHOLDER-d1-id-staging", "migrations_dir": "migrations/control" }
+      ],
+      "r2_buckets": [{ "binding": "JOURNAL", "bucket_name": "wa-agent-journal-staging" }],
+      "kv_namespaces": [{ "binding": "CACHE", "id": "PLACEHOLDER-kv-id-staging" }],
+      "queues": {
+        "producers": [{ "binding": "RETRY_QUEUE", "queue": "wa-agent-retry-staging" }],
+        "consumers": [
+          { "queue": "wa-agent-retry-staging", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 8, "dead_letter_queue": "wa-agent-retry-staging-dlq" }
+        ]
+      },
+      "triggers": { "crons": ["7 * * * *", "17 3 * * *"] }
+    }
+  }
+}

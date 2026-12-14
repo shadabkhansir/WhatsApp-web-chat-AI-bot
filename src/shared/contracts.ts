@@ -223,3 +223,41 @@ export const LIMITS = {
   autoResumeMs: 3 * 60 * 60 * 1000,
   whatsappSendsPerSecond: 20,
 } as const;
+
+/* ---------- wave 2 additions (12 Dec 2026) ---------- */
+
+/** Something a skill wants sent on a timer (reminder, hold-expired notice). The engine dedupes on dedupeKey. */
+export interface TickEffect {
+  contactId: string;
+  conversationId: string | null;
+  content: OutboundContent;
+  /** Stable key, e.g. `booking:reminder:<bookingId>`. Never sent twice. */
+  dedupeKey: string;
+}
+
+/** Optional hook on a SkillPack (declared separately so wave 1 packs still typecheck): called by the engine about once a minute. Must be cheap and idempotent. */
+export interface SkillPackJobs {
+  onTick?(ctx: { db: Db; now: number; timezone: string }): TickEffect[];
+}
+
+/** One message as a web visitor may see it (never staff notes or system messages). */
+export interface VisitorMessage {
+  id: string; author: "customer" | "agent" | "staff"; kind: "text" | "buttons" | "list";
+  text: string; buttons?: Button[]; rows?: ListRow[]; at: number;
+}
+
+/** Tenant settings key "limits", written by the edge from the plan. Enforced in the engine. */
+export interface TenantLimits { repliesPerMonth: number; perContactRepliesPerDay: number; dailyLlmUsdCap: number }
+
+/** Additional tenant object methods. TenantDO implements TenantApi & TenantApiV2. */
+export interface TenantApiV2 {
+  /** History for the widget's polling fallback. Only that conversation, only visitor-visible messages. */
+  visitorMessages(conversationId: string, afterId?: string): Promise<{ messages: VisitorMessage[] }>;
+  /** One-time code a web visitor sends from WhatsApp to prove their number ("Continue on WhatsApp"). Expires in 15 minutes. */
+  createLinkCode(conversationId: string): Promise<{ code: string }>;
+  closeUserSockets(userId: string): Promise<void>;
+  /** Cumulative counters for the current month, pushed to Control D1 by the edge's scheduled handler. */
+  usageSnapshot(): Promise<{ month: string; usage: Record<string, number> }>;
+  /** Operator or signup flow: set profile, limits, WhatsApp display number (for wa.me links). Never called with request-supplied tenant ids. */
+  configure(patch: { profile?: Partial<TenantProfile>; limits?: TenantLimits; whatsappNumber?: string; autoReplies?: string[] }): Promise<void>;
+}

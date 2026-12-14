@@ -1,0 +1,27 @@
+<section class="hero">
+  <div class="wrap hero__grid">
+    <div class="hero__copy">
+      <p class="eyebrow">{{eyebrow}}</p>
+      <h1>{{title}}</h1>
+      <p class="lead">{{{lead}}}</p>
+      <p class="cta-row">{{#ctas}}<a class="btn {{style}}" href="{{href}}">{{label}}</a> {{/ctas}}</p>
+      {{#fine}}<p class="fine">{{{fine}}}</p>{{/fine}}
+    </div>
+    {{#chat}}
+    <figure class="chat">
+      <div class="chat__head"><span class="chat__dot" aria-hidden="true"></span>{{head}}</div>
+      <ol class="chat__log">
+        {{#messages}}<li class="msg msg--{{from}}"><span class="visually-hidden">{{who}}: </span><span class="msg__text">{{text}}</span>{{#buttons}}<span class="msg__btn">{{.}}</span>{{/buttons}}</li>
+        {{/messages}}
+      </ol>
+      {{#slip}}
+      <div class="slip">
+        <p class="slip__tag">{{tag}}</p>
+        <dl>{{#rows}}<div><dt>{{k}}</dt><dd>{{v}}</dd></div>{{/rows}}</dl>
+      </div>
+      {{/slip}}
+      <figcaption>{{caption}}</figcaption>
+    </figure>
+    {{/chat}}
+  </div>
+</section>

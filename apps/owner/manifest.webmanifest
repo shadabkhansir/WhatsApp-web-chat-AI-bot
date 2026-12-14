@@ -1,0 +1,12 @@
+{
+  "name": "Business Inbox",
+  "short_name": "Inbox",
+  "start_url": "./index.html#/inbox",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b7a55",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

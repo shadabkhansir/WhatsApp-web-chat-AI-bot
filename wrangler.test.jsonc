@@ -1,0 +1,13 @@
+// Test-only Worker for `npm run test:workers` (vitest.workers.config.ts). Never deployed.
+// Only the tenant Durable Object is bound: no D1, KV, R2, queues or secrets, so the tests need no network or account.
+// compatibility_date is the newest one the workerd bundled with @cloudflare/vitest-pool-workers 0.12.x accepts;
+// production (wrangler.jsonc) runs a later date, see test/workers/README.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wa-agent-test",
+  "main": "test/workers/entry.ts",
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [{ "name": "TENANT", "class_name": "TenantDO" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TenantDO"] }]
+}

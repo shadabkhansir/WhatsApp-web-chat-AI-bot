@@ -5,6 +5,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:workers": "vitest run --config vitest.workers.config.ts",
+    "ci": "npm run typecheck && npm test && npm run test:workers",
     "dev": "wrangler dev",
     "deploy:staging": "wrangler deploy --env staging"
   },
@@ -12,6 +14,7 @@
     "@anthropic-ai/sdk": "latest"
   },
   "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "0.12.21",
     "@cloudflare/workers-types": "latest",
     "@types/node": "^22",
     "typescript": "^5.6.0",

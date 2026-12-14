@@ -1,0 +1,14 @@
+<section class="band {{tone}}">
+  <div class="wrap">
+    <header class="sec-head">
+      {{#kicker}}<p class="kicker">{{kicker}}</p>{{/kicker}}
+      <h2>{{heading}}</h2>
+      {{#intro}}<p>{{{intro}}}</p>{{/intro}}
+    </header>
+    <ul class="points {{variant}}">
+      {{#items}}<li><h3>{{title}}</h3><p>{{{body}}}</p></li>
+      {{/items}}
+    </ul>
+    {{#after}}<p class="after">{{{after}}}</p>{{/after}}
+  </div>
+</section>

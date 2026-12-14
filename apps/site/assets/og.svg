@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="{{PRODUCT}}: WhatsApp and website chat that books appointments">
+  <rect width="1200" height="630" fill="#f6f1e6"/>
+  <rect x="0" y="0" width="24" height="630" fill="#0c5a41"/>
+  <text x="90" y="150" font-family="Georgia, serif" font-size="44" fill="#a83c1a">{{PRODUCT}}</text>
+  <text x="90" y="300" font-family="Georgia, serif" font-size="92" font-weight="700" fill="#17201c">Never miss a booking.</text>
+  <text x="90" y="390" font-family="Helvetica, Arial, sans-serif" font-size="38" fill="#46524c">WhatsApp and website chat, one inbox, a real calendar.</text>
+  <line x1="90" y1="470" x2="1110" y2="470" stroke="#cfc5ae" stroke-width="2" stroke-dasharray="10 8"/>
+  <text x="90" y="530" font-family="Menlo, Consolas, monospace" font-size="28" fill="#0c5a41">From $39 a month. WhatsApp fees are paid to Meta separately.</text>
+</svg>

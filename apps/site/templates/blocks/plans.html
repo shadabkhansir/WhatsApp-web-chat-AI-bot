@@ -1,0 +1,25 @@
+<section class="band" id="plans">
+  <div class="wrap">
+    <header class="sec-head">
+      {{#kicker}}<p class="kicker">{{kicker}}</p>{{/kicker}}
+      <h2>{{heading}}</h2>
+      {{#intro}}<p>{{{intro}}}</p>{{/intro}}
+    </header>
+    <ul class="plans">
+      {{#plans}}<li class="plan plan--{{id}}">
+        <h3>{{name}}</h3>
+        <p class="plan__for">{{who}}</p>
+        <p class="plan__price"><span class="plan__usd">${{usd}}</span> <span class="plan__per">{{perMonth}}</span></p>
+        <p class="plan__aed">AED {{aed}} {{perMonth}}</p>
+        <p class="plan__replies">{{repliesLabel}} {{repliesText}}</p>
+        <ul class="ticks">{{#features}}<li>{{{.}}}</li>{{/features}}</ul>
+        {{#signupUrl}}<a class="btn btn--line" href="{{signupUrl}}">{{ctaTrial}}<span class="visually-hidden"> ({{name}})</span></a>{{/signupUrl}}
+        {{^signupUrl}}<a class="btn btn--line" href="{{demoHref}}">{{ctaDemo}}<span class="visually-hidden"> ({{name}})</span></a>{{/signupUrl}}
+      </li>
+      {{/plans}}
+    </ul>
+    <ul class="plan-notes">
+      {{#notes}}<li>{{{.}}}</li>{{/notes}}
+    </ul>
+  </div>
+</section>

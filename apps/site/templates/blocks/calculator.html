@@ -1,0 +1,76 @@
+<section class="band band--tint" id="calculator">
+  <div class="wrap">
+    <header class="sec-head">
+      {{#kicker}}<p class="kicker">{{kicker}}</p>{{/kicker}}
+      <h2>{{heading}}</h2>
+      <p>{{{intro}}}</p>
+    </header>
+    <div class="calc" data-calc>
+      <form class="calc__form" novalidate>
+        <div class="field">
+          <label for="calc-country">{{l.country}}</label>
+          <select id="calc-country" name="country">{{#countries}}<option value="{{code}}"{{{sel}}}>{{name}}</option>{{/countries}}</select>
+        </div>
+        <div class="field">
+          <label for="calc-chats">{{l.chats}}</label>
+          <input id="calc-chats" name="chats" type="number" inputmode="numeric" min="0" max="2000" step="1" value="30">
+        </div>
+        <div class="field">
+          <label for="calc-msgs">{{l.msgs}}</label>
+          <input id="calc-msgs" name="msgs" type="number" inputmode="numeric" min="1" max="30" step="1" value="5" aria-describedby="calc-msgs-hint">
+          <p class="hint" id="calc-msgs-hint">{{l.msgsHint}}</p>
+        </div>
+        <div class="field">
+          <label for="calc-ads">{{l.ads}}</label>
+          <input id="calc-ads" name="ads" type="number" inputmode="numeric" min="0" max="100" step="5" value="0" aria-describedby="calc-ads-hint">
+          <p class="hint" id="calc-ads-hint">{{l.adsHint}}</p>
+        </div>
+      </form>
+      <div class="calc__out">
+        <p class="calc__nojs" data-calc-nojs>{{l.nojs}}</p>
+        <div data-calc-results hidden aria-live="polite">
+          <p class="calc__label">{{l.estimate}}</p>
+          <dl class="calc__lines">
+            <div><dt>{{l.messages}}</dt><dd data-out="messages"></dd></div>
+            <div><dt>{{l.adfree}}</dt><dd data-out="adfree"></dd></div>
+            <div><dt>{{l.allowance}}</dt><dd data-out="allowance"></dd></div>
+            <div><dt>{{l.billable}}</dt><dd data-out="billable"></dd></div>
+            <div><dt>{{l.rate}}</dt><dd data-out="rate" dir="ltr"></dd></div>
+            <div class="calc__total"><dt>{{l.fee}}</dt><dd data-out="fee" dir="ltr"></dd></div>
+          </dl>
+          <table class="calc__plans">
+            <caption>{{l.plansCaption}}</caption>
+            <thead><tr><th scope="col">{{l.plan}}</th><th scope="col">{{l.planPrice}}</th><th scope="col">{{l.metaFee}}</th><th scope="col">{{l.total}}</th></tr></thead>
+            <tbody>
+              {{#planRows}}<tr><th scope="row">{{name}}</th><td dir="ltr">${{usd}}</td><td dir="ltr" data-out="fee-{{id}}"></td><td dir="ltr" data-out="total-{{id}}"></td></tr>
+              {{/planRows}}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="calc__notes">
+      <div>
+        <h3>{{l.assumptionsTitle}}</h3>
+        <ul>
+          {{#assumptions}}<li>{{{.}}}</li>{{/assumptions}}
+          <li>{{l.ratesDated1}} {{tableLabel}}{{l.ratesDated2}} {{checkedLabel}}{{l.ratesDated3}}</li>
+        </ul>
+        <p class="estimate-flag">{{l.estimateFlag}}</p>
+      </div>
+      <div>
+        <h3>{{l.examplesTitle}}</h3>
+        <div class="table-scroll" role="region" aria-label="{{l.examplesTitle}}" tabindex="0">
+          <table class="examples">
+            <thead><tr><th scope="col">{{l.country}}</th><th scope="col">{{l.exQuiet}}</th><th scope="col">{{l.exBusy}}</th></tr></thead>
+            <tbody>
+              {{#examples}}<tr><th scope="row">{{name}}</th><td dir="ltr">{{quiet}}</td><td dir="ltr">{{busy}}</td></tr>
+              {{/examples}}
+            </tbody>
+          </table>
+        </div>
+        <p class="hint">{{l.examplesNote}}</p>
+      </div>
+    </div>
+  </div>
+</section>
