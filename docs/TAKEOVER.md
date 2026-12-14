@@ -130,3 +130,27 @@ Not there, so nothing to learn: multi-tenant billing, booking, website chat, coe
 8. `src/meta/send.ts`: do not send `recipient_type` together with `recipient`.
 9. Suppression entries as an HMAC under a per-tenant key; 30-day journal lifecycle (6.1, 10.9).
 10. New before the first pilot: tenant and customer deletion with tombstones, migration walk with per-tenant release, restore drill, operator two-factor, AI disclosure line, alarm re-arm with overdue check (plan WP 18a, 4, 7, 11).
+
+## Update: 14 Dec 2026, code against version 3 (takeover review)
+
+A new session read the documents and the code before starting. No code was changed; this list, the plan and the architecture were updated instead (architecture 15.3). Read it with the 10 changes above: most items are those changes seen from the code, a few are not on that list.
+
+**Before any of this: Stage 0.** The owner conversations and Meta business verification have not started (plan section 1). They come first.
+
+| Where | What the code does today | What version 3 says | Covered by change |
+|---|---|---|---|
+| `src/tenant/engine.ts` `drainOutbox` | An `awaiting_status` row with no status after 60 s is sent again | Mark "unknown, needs a person", never re-send (4.2) | **Not in the list: add to 4** |
+| same | A row left in `sending` by an eviction is picked up again after 60 s and sent again | Same as an ambiguous send (4.2) | **Not in the list: add to 4** |
+| same | No fence or time-to-live check when a retry finally sends; backoff runs to 10 minutes | Re-check driver, epoch and a 2-minute life on every attempt (4.2) | 4 |
+| same | One send path for everything | Four lanes, half the budget kept for replies and confirmations (4.2) | 4 |
+| `alarm()` | No `finally`: a job that throws leaves the alarm unset; jobs have no attempt count | Re-arm in `finally`, quarantine after five failures, overdue check from Control D1 (4.2) | 10 |
+| `commitTurn` and the packs | Leads and notifications are written when the tool runs; a discarded turn keeps them | Staged effects promoted at commit, natural keys (4.2) | 3 |
+| `redeemLinkCode` | Merges the web visitor into the WhatsApp contact at once: full rights for whoever holds the web session | One-way; Yes button on WhatsApp, 30 minutes (6.1) | 6 |
+| `LINK_CODE_TTL_MS` | 15 minutes | 10 minutes (6.1) | 6 |
+| `applyStatus` | No dedupe by (message id, status); a late "failed" overwrites "read" | Dedupe by both, forward-only (4.2) | 2 |
+| suppression | Plain SHA-256 of the user id | HMAC under a per-tenant key (6.1) | 9 |
+| outbox ids | Already random (`newId`) | Random | Done |
+| grounding (`src/agent/grounding.ts`) | Rejects any time the customer typed | Accept a customer-typed date or time when a slot search for that date ran in the turn (5.4) | **New: add to WP 7** |
+| health rule | Not built | Hand over on the customer's own health only, answer price-list questions (5.4) | **New: add to WP 7, with eval cases** |
+
+When this work starts, each fix is tests first and goes in the pull request of its work package (plan section 3).
