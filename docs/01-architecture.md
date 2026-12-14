@@ -1,6 +1,6 @@
 # WhatsApp + web chat AI agent: Architecture
 
-*Version 3, 14 Dec 2026. Companion to `docs/02-master-plan.md` (delivery), `docs/03-feature-map.md` (what the industry offers) and `docs/00-market-handover.md` (market, pricing). Version 1 was reviewed blind by three reviewers and became version 2 (review log, section 15). Version 3 merges everything decided on 13 and 14 Dec into one design: the wacrm findings, the feature check against six competitors, the product advisor for online shops, and **Shadab's decision that every feature is built before public launch**. Version 3 was then reviewed blind by three reviewers (security, reliability, platform and delivery); their 45 findings and what changed are in section 15.2. Status: the core has a first code version (324 tests pass in Node; nothing is deployed or run against Meta, Cloudflare or the live model). Everything marked "launch scope" is design only. Working name: "the product".*
+*Version 3.1, 14 Dec 2026 (3.1: takeover review, section 15.3). Companion to `docs/02-master-plan.md` (delivery), `docs/03-feature-map.md` (what the industry offers) and `docs/00-market-handover.md` (market, pricing). Version 1 was reviewed blind by three reviewers and became version 2 (review log, section 15). Version 3 merges everything decided on 13 and 14 Dec into one design: the wacrm findings, the feature check against six competitors, the product advisor for online shops, and **Shadab's decision that every feature is built before public launch**. Version 3 was then reviewed blind by three reviewers (security, reliability, platform and delivery); their 45 findings and what changed are in section 15.2. Status: the core has a first code version (324 tests pass in Node; nothing is deployed or run against Meta, Cloudflare or the live model). **That code predates version 3 and breaks several rules below** (blind re-send after a timeout, no send-time fence, effects applied before commit, an immediate two-way link, a reversible opt-out hash); the list is in `docs/TAKEOVER.md`, "Code against version 3". Everything marked "launch scope" is design only. Working name: "the product".*
 
 ## 1. What we are building
 
@@ -17,7 +17,7 @@ A multi-tenant SaaS. Each customer (a small business, "tenant") connects its own
 2. **The agent never does something wrong that costs the business money**: no invented prices, no double bookings, no action without the customer's clear yes, no messages to people who opted out or never opted in.
 3. **Every hop is at-least-once and every effect is idempotent.** Nothing depends on a message arriving exactly once or in order.
 4. **One person can build and run it**: one stateful component per tenant, few moving parts, problems visible without reading customer chats.
-5. **Fast and cheap per reply**: first reply within about 8 seconds of the customer's last message on WhatsApp (4 on web) with a typing indicator shown at once; AI cost about $0.001 a reply; as few paid WhatsApp messages as possible.
+5. **Fast and cheap per reply**: a typing indicator at once; the first reply within about 8 seconds of the customer's last message on WhatsApp (4 on web) for a turn that only answers from knowledge, and within about 15 seconds for a turn that calls tools (slot search and hold), because the debounce alone can take 8 seconds. Both are targets to measure in the live evals (WP 10), not promises: nothing is quoted in sales material before the evals show the real figure; AI cost about $0.001 a reply; as few paid WhatsApp messages as possible.
 6. **Platform changes are absorbed in one place per platform.**
 7. **Every outside system is optional at run time.** A failure at Google, Shopify, a payment provider or a customer's own endpoint never blocks a reply, a booking or the inbox.
 
@@ -117,7 +117,7 @@ Set the alarm. Because storing and routing are one transaction in one object, a 
 
 A watchdog alarm picks up turns left `running` (deploy or eviction mid-turn) and resumes from the journal: completed tool calls are not repeated.
 
-**Sending:** first attempt goes straight to Meta from the object. Outbox ids are random, never sequential, so a restored database cannot reuse one. Each send carries its outbox id in `biz_opaque_callback_data` (on Instagram and Messenger, in the Send API `metadata`; to verify). On a clear failure it retries with backoff. **Every attempt of an agent reply re-checks the fence (driver and epoch) and a 2-minute time-to-live; a reply that fails either is dropped as superseded, not sent late.** On an ambiguous failure (timeout) it waits up to 60 seconds for the status webhook; if none arrives the message is marked "unknown, needs a person" and is never blindly re-sent.
+**Sending:** first attempt goes straight to Meta from the object. Outbox ids are random, never sequential, so a restored database cannot reuse one. Each send carries its outbox id in `biz_opaque_callback_data` (on Instagram and Messenger, in the Send API `metadata`; to verify). On a clear failure it retries with backoff. **Every attempt of an agent reply re-checks the fence (driver and epoch) and a 2-minute time-to-live; a reply that fails either is dropped as superseded, not sent late.** On an ambiguous failure (timeout) it waits up to 60 seconds for the status webhook; if none arrives the message is marked "unknown, needs a person" and is never blindly re-sent. **A send interrupted by a deploy or eviction (row left in `sending`) is ambiguous too**: it goes to "unknown" after the same 60 seconds, never back to the queue. A late status webhook can still settle an "unknown" row as sent. Only a clear, retryable error (5xx with no message id, 429) is retried.
 
 **Outbox lanes:** four lanes with strict priority and their own concurrency and backoff: (1) replies to customers, (2) confirmations and reminders, (3) campaigns, (4) outside systems (webhooks, custom actions, calendar, conversion events). A dead customer endpoint or a campaign can never delay a reply. Half of the per-number send budget is reserved for lanes 1 and 2. A token bucket in the object enforces the 20-a-second coexistence cap. Permanent errors (window closed, opted out, number restricted, no payment method) mark the message failed and raise it in the inbox.
 
@@ -204,11 +204,11 @@ A tenant has at most about 25 tools enabled at once; skills the tenant has not s
 
 ### 5.4 Guardrails
 
-- **Grounding**: any price, date or time in a draft reply must match a tool result or block B from this turn. One retry, then handover.
+- **Grounding**: any price, date or time in a draft reply must match a tool result or block B from this turn. One retry, then handover. **A date or time the customer typed counts as grounded only if a slot search for that date ran in this turn** (so "5pm on Tuesday is taken, 6pm is free" is fine after `find_slots` for Tuesday, and "see you at 5pm" without a search is not). A price the customer typed is never grounded. Without this rule, ordinary booking questions would hand over; the handover rate is measured in the live evals.
 - **Two-step confirmation, enforced in data, not in the prompt**: `request_confirmation` sends the customer buttons ("Confirm" / "Change") carrying the hold id and ends the turn. Only an inbound **button reply from the customer in a later turn** can confirm, and the object, not the model, converts the hold to a booking. The button carries an opaque, single-use token bound to the contact, the conversation and the record version; it is rejected after the hold or offer expires, so an old button in the chat history does nothing. A typed "yes" makes the agent send the buttons again; it never confirms. The model has no `confirm` tool. Cancel and reschedule work the same way.
 - **Unverified contacts** (web visitors who have not proved a WhatsApp number) can create a booking request or a lead, never read or change existing records. **No WhatsApp message of any kind is ever sent to a number that has not itself messaged the tenant**: a phone typed into the widget is stored as a lead field for staff and never becomes a send target.
 - **AI disclosure**: the first agent message in a conversation says it is an automated assistant, in the customer's language. Tenants can change the wording, not remove it.
-- **Health topics**: an industry check at signup refuses health-care businesses, and a platform rule hands over, without answering, any conversation where the customer raises a medical condition or treatment question, also for salons and aesthetics tenants.
+- **Health topics**: an industry check at signup refuses health-care businesses. A platform rule hands over, without answering, any message where the customer describes **their own health**: a medical condition, symptoms, medication, pregnancy, allergies, an injury, or a reaction after a treatment; also for salons and aesthetics tenants. Questions about a service on the tenant's price list (price, duration, availability of a facial or laser hair removal) are answered normally, because a rule that fired on every treatment question would hand over most of an aesthetics salon's chats. The platform eval set has cases on both sides of this line.
 - **Money and state changes outside bookings follow the same rule**: an order exists only when the shop's signed webhook says so, a deposit is paid only when the payment provider's signed webhook says so, a quote is accepted only by the customer's button. The model can start these, never finish them.
 - **Flows and campaigns cannot bypass guardrails**: a flow step or a campaign can send approved text and templates and set tags; it cannot confirm a booking, mark anything paid, or message a contact without the window or opt-in that the channel requires.
 - **Scope**: off-topic requests get a polite refusal. "Always hand over" topics are tenant rules.
@@ -551,6 +551,18 @@ Three independent reviewers read version 3 and the plan without being told what 
 
 Open after this review, by design: the open questions in section 14, and Shadab's decision on whether to open sales after block B (plan section 12, decision 7).
 
+
+### 15.3 Takeover review (14 Dec 2026)
+
+A new session read the plan, this document and the code before starting the integration work. What changed:
+
+| # | Finding | What changed |
+|---|---|---|
+| 1 | The existing code contradicts version 3 in places that are bugs, not polish: a timed-out send is re-sent after 60 seconds, a send cut off by an eviction is re-sent, there is no fence or time-to-live re-check at send time, tool effects apply before commit, a link code gives the web session full rights at once, opt-outs are a plain SHA-256, the alarm does not re-arm in a `finally` | Listed in `docs/TAKEOVER.md` as part of the version 3 changes; interrupted sends are now named as ambiguous (4.2) |
+| 2 | The 8-second target cannot hold for booking turns: debounce up to 8 seconds plus up to six model calls | Separate targets for answer-only and tool turns, both measured before they are quoted (1, goal 5) |
+| 3 | Grounding rejected every time the customer typed, so normal booking questions would hand over | Customer-typed dates and times count when a slot search for that date ran in the turn (5.4) |
+| 4 | "Hand over on any treatment question" would fire on most chats of an aesthetics salon | Narrowed to the customer's own health; price-list questions are answered (5.4) |
+| 5 | Plan risks: Stage 0 not started although code and three document versions exist; no public sales for about 21 months; block D built without a buyer | Plan sections 1, 2, 3 and 12 (Stage 0 first, decision 7 revisited at week 49, block D needs a named shop) |
 
 ## 16. Deferred, and reference material
 
