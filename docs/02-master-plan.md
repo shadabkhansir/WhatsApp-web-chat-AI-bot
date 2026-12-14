@@ -76,6 +76,23 @@ One work package = one thread = one pull request, tests first. Each has a "done 
 
 Bring-your-own AI key is deferred until a customer asks (architecture 14.5).
 
+**Added 14 Dec 2026 after checking six competitors (`docs/03-feature-map.md`, architecture section 15):**
+
+| WP | Name | Done when | When |
+|---|---|---|---|
+| 24 | Contacts: list, search, tags, notes, custom fields, history, CSV import and export, merge, saved filters | An owner finds a customer by name, sees their chats, bookings and leads, and imports 200 contacts from a file | Before pilots end (weeks 10 to 12) |
+| 25 | Inbox essentials: assign to a teammate, internal notes, labels, quick replies, snooze, after-hours setting, push alerts | Two staff share the inbox on phones without answering the same chat twice; an alert arrives when a chat needs a person | Before pilots start (weeks 8 to 9) |
+| 26 | Growth tools: WhatsApp link, QR code and chat button, each with a source tag | A QR on the shop door opens a chat and the report shows chats from "door QR" | Stage 3 |
+| 28 | Knowledge from a website: crawl the business's own pages into FAQ drafts the owner approves | A salon's site becomes 10 approved FAQs in five minutes | Stage 3 |
+| 29 | Dashboard and customer rating: chats, response time, AI resolution rate, bookings, no-shows, leads by source, rating after a chat | The day-25 pilot call uses only this screen | Stage 3 (extends WP 17) |
+| 32 | Two-factor login for owners, data export, audit log view | An owner turns on an authenticator app; export arrives as a file | Before self-serve signup opens |
+| 27 | AI help for staff: suggest a reply, summarise, translate | A staff member answers an Arabic chat with a suggested reply they edited | After 5 paying |
+| 30 | Deposits and payment links in chat | A booking is confirmed only after a deposit is paid, where the owner requires one | After 5 paying |
+| 33 | WhatsApp native forms for lead capture and booking | A lead form is completed inside WhatsApp in one screen | After 5 paying |
+| 31 | Instagram DMs and Messenger as channels | An Instagram DM is answered by the same agent and appears in the same inbox | After 20 paying, earlier if Stage 0 owners ask |
+
+Effect on dates: WP 24 and 25 add about two weeks before pilots are comfortable; WP 26, 28, 29 and 32 add about three weeks to Stage 3. Self-serve launch moves from about week 22 to about week 26 at 20 hours a week.
+
 **After 5 paying:** voice notes, Google Calendar sync, conversion events to Meta (needs the extra permission and Marketing API access). **After 20 paying:** catalog and orders, quotes, order status, custom actions, follow-up campaigns with opt-in.
 
 **Cut from version 1 after review:** per-conversation objects, extra queues, coexistence history sync, push notifications, an AI gateway, a second LLM provider, per-tenant evals that block publishing, a full operator console. The first 10 customers are onboarded by hand.

@@ -87,3 +87,7 @@ Each module's `NOTES.md` has the full detail.
 ## Update: 13 Dec 2026, planned additions
 
 Four features were added to the plan and none is built: own-app WhatsApp connection for pilots, lead pipeline board, public API with webhooks and an MCP server, agency accounts with white label. Design is in `docs/01-architecture.md` section 14; order is in `docs/02-master-plan.md` (work packages 19 to 23). Do the six integration steps above first.
+
+## Update: 14 Dec 2026, industry feature check
+
+`docs/03-feature-map.md` compares us with Wati, respond.io, Interakt, Gallabox, Tidio, Manychat and wacrm. Ten work packages (24 to 33) were added to the master plan with design notes in architecture section 15. First of them to build: inbox essentials (WP 25) and contacts (WP 24), because pilot owners need them daily.

@@ -325,3 +325,18 @@ Not built until a customer asks. If built: Pro and agency plans only, Anthropic 
 ### 14.6 Still after 20 paying customers
 
 Visual automation builder and broadcasts with opt-in. wacrm's implementations are a useful MIT-licensed reference for both.
+
+## 15. Additions planned 14 Dec 2026 (industry feature check)
+
+Full comparison in `docs/03-feature-map.md`. Design notes for the new work packages; none is built.
+
+- **Contacts (WP 24).** New tenant tables `contact_tags`, `contact_notes`, `custom_field_defs`, `contact_field_values`, `saved_filters`. Import validates and caps rows, never overwrites a verified WhatsApp identity, and imported contacts are **not** opted in to marketing. Export goes to R2 with a short-lived signed link. Merge reuses the engine's existing contact merge. The agent sees tags and custom fields of the current contact only.
+- **Inbox essentials (WP 25).** `conversations.assignee_user_id`, `conversation_labels`, `conversation_notes` (staff only, never sent to the model as instructions, never shown to visitors), `quick_replies`, `snoozed_until` (a job wakes it). After-hours behaviour is a setting: answer as normal, answer and say when staff are back, or collect details only. Push alerts use Web Push with content-free payloads ("a chat needs you").
+- **Growth tools (WP 26).** Links and QR codes carry a short source code in the prefilled text; ingest strips it, stores it as the conversation source, and never passes it to the model as an instruction.
+- **Staff AI help (WP 27).** A separate, tool-less model call that returns a draft into the reply box; nothing is sent without the staff member pressing send. Counts toward the tenant's AI budget.
+- **Website knowledge (WP 28).** Extends `src/setup`: same URL guard, same-domain pages only, page cap, drafts need owner approval.
+- **Dashboard and rating (WP 29).** Computed inside the tenant object from its own tables. The rating is one button message after a conversation closes, inside the 24-hour window only.
+- **Deposits (WP 30).** A payment provider creates a link; the hold stays until the provider's signed webhook confirms payment, then the booking is created by the same path as the Confirm button. The model never sees card data and cannot mark anything paid. Provider choice depends on country (open question).
+- **Instagram and Messenger (WP 31).** New `Channel` values and a second module beside `src/meta` for the Messenger Platform; needs its own Meta permissions and review. The 24-hour rule and human-agent tag differ from WhatsApp and must be modelled separately.
+- **Account security (WP 32).** TOTP secrets encrypted like tokens, recovery codes hashed, required for the operator and offered to owners. Audit view reads the tenant's existing audit table.
+- **WhatsApp forms (WP 33).** Flows are created per tenant from a fixed set of our own layouts; responses arrive as webhooks and are treated as untrusted customer input.
